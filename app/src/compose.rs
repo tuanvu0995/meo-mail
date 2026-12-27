@@ -210,7 +210,9 @@ pub fn open_draft(
     win.set_quote(s(""));
     win.set_to(people(draft.to.clone()));
     win.set_cc(people(draft.cc.clone()));
-    // Bcc has no line in the design; one is shown only for a draft that has Bcc, so it is never lost unseen.
+    // Bcc has no line in the design; one is shown only for a draft that has Bcc, so it is never lost unseen. It
+    // stays until the window closes (design thread, 27/12 22:19).
+    win.set_show_bcc(!draft.bcc.is_empty());
     win.set_bcc(people(draft.bcc.clone()));
     win.set_from_addresses(ModelRc::new(VecModel::from(mine.iter().map(s).collect::<Vec<_>>())));
     win.set_from_current(account as i32);
@@ -507,7 +509,7 @@ fn connect(d: &Rc<Draft>) {
                 }
             }
         }
-        if d.win.get_to().row_count() == 0 && d.win.get_cc().row_count() == 0 {
+        if d.win.get_to().row_count() == 0 && d.win.get_cc().row_count() == 0 && d.win.get_bcc().row_count() == 0 {
             d.win.set_status_left(s("No recipient"));
             return;
         }

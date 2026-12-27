@@ -84,8 +84,10 @@ export component ComposeView inherits Rectangle {
     in property <[Recipient]> cc;
     in-out property <string> to-typing;
     in-out property <string> cc-typing;
-    // Bcc of a draft opened again; its line shows only when there is one.
+    // Bcc of a draft opened again; its line shows only for a draft that had one, and then stays until the window
+    // closes, also when its last recipient is removed, so the fields below do not jump.
     in-out property <[Recipient]> bcc;
+    in-out property <bool> show-bcc;
     in-out property <string> subject;
     in-out property <string> body;
     in property <string> quote;
@@ -173,7 +175,7 @@ export component ComposeView inherits Rectangle {
                 commit(t) => { root.commit(1, t); }
             }
         }
-        if root.bcc.length > 0: FieldRow {
+        if root.show-bcc: FieldRow {
             label: "Bcc";
             HorizontalLayout {
                 spacing: 8px;
