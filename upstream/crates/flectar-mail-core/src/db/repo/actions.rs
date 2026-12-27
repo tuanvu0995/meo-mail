@@ -436,8 +436,9 @@ pub fn scheduled_sends(conn: &Connection) -> Result<Vec<crate::models::Scheduled
 }
 
 /// Sends that did not go out: failed for good (or with an unknown
-/// outcome), or waiting for another try after an error, such as a refused
-/// password. Only those whose draft is still here. For the app to say so.
+/// outcome), or still waiting, with the error of the last try if there was
+/// one, such as a refused password. Only those whose draft is still here.
+/// For the app to say so.
 pub fn unsent_sends(conn: &Connection) -> Result<Vec<crate::models::ScheduledSend>> {
     let mut statement = conn.prepare(
         "SELECT pa.id, pa.message_id, m.thread_id, pa.account_id,
@@ -447,7 +448,7 @@ pub fn unsent_sends(conn: &Connection) -> Result<Vec<crate::models::ScheduledSen
                 pa.last_error
          FROM pending_actions pa JOIN messages m ON m.id = pa.message_id
          WHERE pa.kind = 'send'
-           AND (pa.state = 'failed' OR (pa.state = 'pending' AND pa.last_error IS NOT NULL))
+           AND pa.state IN ('failed', 'pending', 'inflight')
          ORDER BY pa.id",
     )?;
     let rows = statement.query_map([], |row| {

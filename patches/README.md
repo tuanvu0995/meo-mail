@@ -39,4 +39,5 @@ The core keeps a letter that could not be sent (refused password, refused recipi
 draft with a failed send in its queue, and tells the app only once, by an event. Mail must say so and open the letter
 again, also after a restart, so it needs to ask which sends did not go out. The patch adds
 `Core::unsent_sends()` (and `db::repo::actions::unsent_sends`): the sends that failed, whose outcome is unknown, or
-that wait for another try after an error, each with its draft and the last error. It changes nothing else.
+that still wait (with the error of the last try, if any), each with its draft. The app also asks it when the core
+says an action waits again, to learn whether that action is a send. It changes nothing else.

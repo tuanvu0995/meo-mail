@@ -37,6 +37,9 @@ struct State {
     accounts: Vec<Account>,
     /// Letters that did not go out were looked for once at start.
     sends_checked: bool,
+    /// Sends the core still tries again (its action id, the line for the status bar). The line stays until the
+    /// send goes out or is refused for good (SAFETY-REVIEW-2, 1).
+    waiting: std::collections::BTreeMap<i64, String>,
 }
 
 pub struct Mail {
@@ -296,7 +299,7 @@ impl Mail {
                 // After a restart too: a letter that failed is opened again in Compose.
                 if first {
                     m.state.borrow_mut().sends_checked = true;
-                    m.check_sends(None);
+                    m.check_sends(None, None);
                 }
             }
             Err(e) => m.window.set_status_left(s(format!("{e}"))),
@@ -486,9 +489,31 @@ impl Mail {
     }
 
     /// The status bar's left side when nothing else is said: the unread mail in the inboxes, as the design shows.
+    /// A send that waits to go again is said first, so its line never gives way to the unread count.
     fn idle_status(&self) {
-        let unread = self.state.borrow().unread;
-        self.window.set_status_left(s(if unread == 0 { String::new() } else { format!("{unread} unread") }));
+        let st = self.state.borrow();
+        let line = match st.waiting.values().next_back() {
+            Some(note) if st.waiting.len() > 1 => format!("{} letters not sent yet. {note}", st.waiting.len()),
+            Some(note) => note.clone(),
+            None if st.unread == 0 => String::new(),
+            None => format!("{} unread", st.unread),
+        };
+        drop(st);
+        self.window.set_status_left(s(line));
+    }
+
+    /// The send `action_id` waits for another try, for the reason `why`.
+    fn send_waits(&self, action_id: i64, why: &str) {
+        let note = format!("Not sent yet, Mail tries again: {why}");
+        self.state.borrow_mut().waiting.insert(action_id, note);
+        self.idle_status();
+    }
+
+    /// The send `action_id` went out or was refused for good: its line goes.
+    fn send_ended(&self, action_id: i64) {
+        if self.state.borrow_mut().waiting.remove(&action_id).is_some() {
+            self.idle_status();
+        }
     }
 
     /// Shows the mail of the marked row (one row per mail), and marks it read.
@@ -702,21 +727,28 @@ impl Mail {
             }
             CoreEvent::AccountState { sync_error: Some(e), .. } => self.window.set_status_right(s(e)),
             CoreEvent::AccountState { .. } => {}
-            CoreEvent::ActionState { action_id, state, .. }
-                if matches!(state.as_str(), "failed" | "uncertain" | "paused" | "retrying") =>
-            {
-                self.check_sends(Some(action_id));
+            // "paused" and "retrying" carry the error: the core may not have written it yet when it says so.
+            // Every kind of action says "paused" and "retrying"; check_sends keeps the sends.
+            CoreEvent::ActionState { action_id, state, error } if matches!(state.as_str(), "paused" | "retrying") => {
+                self.check_sends(Some(action_id), error);
             }
+            CoreEvent::ActionState { action_id, state, .. } if matches!(state.as_str(), "failed" | "uncertain") => {
+                self.send_ended(action_id);
+                self.check_sends(Some(action_id), None);
+            }
+            CoreEvent::ActionState { action_id, state, .. } if state == "done" => self.send_ended(action_id),
             _ => {}
         }
     }
 
     /// Says which letters did not go out (`only`: one action of the core's queue, else all). One that failed is
     /// opened again in Compose with the reason; one the core tries again is named in the status bar.
-    fn check_sends(self: &Rc<Self>, only: Option<i64>) {
+    /// `told`: the error an event of the core gave for `only`, newer than the one the core may have written.
+    fn check_sends(self: &Rc<Self>, only: Option<i64>, told: Option<String>) {
         type Found = Vec<(ScheduledSend, Option<SaveDraftArgs>)>;
         let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<Found>| {
             let Ok(found) = r else { return };
+            let told = told.clone();
             for (send, draft) in found {
                 let why = send.error.clone().unwrap_or_else(|| "no reason given".into());
                 match (send.state.as_str(), draft) {
@@ -730,7 +762,12 @@ impl Mail {
                         m.window.set_status_left(s(&note));
                         let _ = compose::open_draft(&m.bridge, m.accounts(), draft, Some(note));
                     }
-                    _ => m.window.set_status_left(s(format!("Not sent yet, Mail tries again: {why}"))),
+                    // Still waiting: said only after a failed try. A send just queued has no error yet.
+                    _ => {
+                        if let Some(why) = told.as_deref().or(send.error.as_deref()) {
+                            m.send_waits(send.action_id, why);
+                        }
+                    }
                 }
             }
         });

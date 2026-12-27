@@ -9161,8 +9161,8 @@ impl Core {
     }
 
     /// Sends that did not go out (see [`repo::actions::unsent_sends`]):
-    /// `state` "failed", "uncertain", or "pending" with the error of the last
-    /// try in `error`.
+    /// `state` "failed", "uncertain", "pending" or "inflight", with the error
+    /// of the last try in `error`.
     pub async fn unsent_sends(&self) -> Result<Vec<ScheduledSend>> {
         self.db
             .read(|conn| repo::actions::unsent_sends(conn))
