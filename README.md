@@ -3,9 +3,9 @@
 Mail (app id `meo-mail`) is the email app of MeoOS. It reads and sends mail over IMAP, POP3, SMTP and JMAP, and
 hands invitations and people to the Calendar and Contacts apps of MeoOS.
 
-Mail is built on the mail core of [Flectar Mail](https://github.com/flectar/mail) (`upstream/`, taken
-unmodified). It is not Flectar Mail, and it is not made or supported by Flectar. The user interface, the MeoOS
-platform layer and the links to other apps are Mail's own.
+Mail is built on the mail core of [Flectar Mail](https://github.com/flectar/mail) (`upstream/`, changed only by the
+patches in `patches/`, which `patches/README.md` describes). It is not Flectar Mail, and it is not made or supported
+by Flectar. The user interface, the MeoOS platform layer and the links to other apps are Mail's own.
 
 - How Mail is put together: [docs/architecture.md](docs/architecture.md)
 - Building, testing and updating the upstream core: [docs/building.md](docs/building.md)

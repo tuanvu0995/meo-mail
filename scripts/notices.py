@@ -42,7 +42,8 @@ out.write("NOTICES of Mail (meo-mail) for MeoOS\n\n"
           "Mail is free software under the GNU Affero General Public License, version 3 (AGPL-3.0-only).\n"
           "Its complete source, including the Flectar Mail core it is based on, is at\n"
           "https://github.com/tuanvu0995/meo-mail (the commit is in the package's manifest).\n"
-          "Mail is based on Flectar Mail; it is not made or supported by Flectar.\n\n"
+          "Mail is based on Flectar Mail; it is not made or supported by Flectar. Mail changes the Flectar Mail\n"
+          "core: the changes are the patches in patches/ of that source, described in patches/README.md.\n\n"
           "This file holds the licences of Mail and of every part built into it.\n\n")
 for title, path in [("Mail: GNU Affero General Public License, version 3", "LICENSE"),
                     ("Slint (GPL-3.0-only, under which Mail uses it)", "upstream/LICENSES/GPL-3.0-only.txt"),

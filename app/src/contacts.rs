@@ -37,7 +37,9 @@ pub fn suggest(text: &str, limit: usize) -> Vec<Address> {
     out
 }
 
-/// A vCard for "Add sender to Contacts" (handed to Contacts, which asks before saving it).
+/// A vCard for "Add sender to Contacts" (handed to Contacts, which asks before saving it). Kept for that menu item,
+/// which stays dimmed until Contacts takes `text/vcard` through the hand-off.
+#[allow(dead_code)]
 pub fn card_for(address: &Address) -> String {
     let mut card = vcard::Card::default();
     let name = address.name.clone().unwrap_or_default();

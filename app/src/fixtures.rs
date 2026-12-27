@@ -33,7 +33,7 @@ pub fn side() -> ModelRc<SideRow> {
         v.push(folder("Trash", "bin", 5, ""));
     };
     let mut v = vec![folder("All inboxes", "inbox", 0, "5"), folder("Starred", "star", 2, ""), sep.clone()];
-    account(&mut v, "sen@example.com", "3", "");
+    account(&mut v, "meo@example.com", "3", "");
     v.push(sep);
     account(&mut v, "work@example.org", "2", "");
     model(v)
@@ -71,7 +71,7 @@ pub fn photos() -> Reader {
         subject: s("Photos from the lake"),
         sender: s("Lan Pham"),
         address: s("lan@example.net"),
-        to: s("sen@example.com"),
+        to: s("meo@example.com"),
         when: s("08:47"),
         initials: s("LP"),
         tile: 1,
@@ -125,7 +125,7 @@ pub fn fill_main(w: &MailWindow, board: &str) {
         w.set_message_current(1);
         w.set_reader(Reader {
             subject: s("Photos from the lake, the walk back through the pine wood and the long evening at the boat house"),
-            to: s("sen@example.com, Minh Le <minh@example.net>, Mina Tran <mina@example.org>, Hoa Nguyen <hoa@example.com>, City Library <books@library.example>"),
+            to: s("meo@example.com, Minh Le <minh@example.net>, Mina Tran <mina@example.org>, Hoa Nguyen <hoa@example.com>, City Library <books@library.example>"),
             ..photos()
         });
     } else {
@@ -137,7 +137,7 @@ pub fn fill_main(w: &MailWindow, board: &str) {
 }
 
 pub fn fill_compose(w: &ComposeWindow) {
-    w.set_from_addresses(model(vec![s("sen@example.com")]));
+    w.set_from_addresses(model(vec![s("meo@example.com")]));
     w.set_to(model(vec![Recipient { name: s("Lan Pham"), address: s("lan@example.net") }]));
     w.set_to_typing(s("min"));
     w.set_subject(s("Re: Photos from the lake"));
@@ -163,5 +163,5 @@ pub fn fill_accounts(w: &AccountsWin) {
         notifications: 0,
         key: s(address),
     };
-    w.set_accounts(model(vec![a("sen@example.com", "IMAP", "Sen"), a("work@example.org", "JMAP", "Sen")]));
+    w.set_accounts(model(vec![a("meo@example.com", "IMAP", "Meo"), a("work@example.org", "JMAP", "Meo")]));
 }

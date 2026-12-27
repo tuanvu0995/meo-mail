@@ -33,8 +33,9 @@ platform layer for each place Mail runs.
 
 ## The core (`upstream/`)
 
-`flectar-mail-core` is Flectar Mail's engine, taken unmodified by `scripts/update-upstream.sh` (the version is in
-`upstream/VERSION`). Mail starts it with `Core::start_mail_ui_with_platform(paths, credentials, oauth)`, which
+`flectar-mail-core` is Flectar Mail's engine, taken by `scripts/update-upstream.sh` (the version is in
+`upstream/VERSION`) and changed by the patches in `patches/` (MeoOS names instead of Flectar's, and a fix for
+senders without a name; each file they touch is listed in `patches/README.md`). Mail starts it with `Core::start_mail_ui_with_platform(paths, credentials, oauth)`, which
 leaves out the local AI models. Everything the core stores lives in Mail's data folder (`$C3_APPDATA` on MeoOS).
 
 If the core ever needs a change, it goes in `patches/` with the reason, and `update-upstream.sh` applies it.

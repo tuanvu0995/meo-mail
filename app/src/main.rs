@@ -88,7 +88,7 @@ fn shot(board: &str, look: &str, out: PathBuf) -> anyhow::Result<()> {
         "add" | "wrong" | "servers" => {
             let win = ui::AddAccountWin::new()?;
             theme::apply(&win, look);
-            win.set_email("sen@example.com".into());
+            win.set_email("meo@example.com".into());
             win.set_password("************".into());
             let h = match board {
                 "wrong" => {
@@ -101,7 +101,7 @@ fn shot(board: &str, look: &str, out: PathBuf) -> anyhow::Result<()> {
                     win.set_imap_port("993".into());
                     win.set_smtp_host("smtp.example.com".into());
                     win.set_smtp_port("465".into());
-                    win.set_user("sen@example.com".into());
+                    win.set_user("meo@example.com".into());
                     247
                 }
                 _ => 103,

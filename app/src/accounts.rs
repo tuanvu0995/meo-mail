@@ -200,10 +200,10 @@ mod tests {
 
     #[test]
     fn guess_uses_the_domain() {
-        let g = guess("sen@example.com");
+        let g = guess("meo@example.com");
         assert_eq!(g.imap_host, "imap.example.com");
         assert_eq!(g.smtp_port, 465);
-        assert_eq!(g.user, "sen@example.com");
+        assert_eq!(g.user, "meo@example.com");
     }
 
     #[test]
