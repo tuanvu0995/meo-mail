@@ -13,7 +13,8 @@ platform layer and the links to other apps are Mail's own.
 
 ## Licensing
 
-Mail is licensed under the GNU Affero General Public License, version 3 only (`AGPL-3.0-only`, [LICENSE](LICENSE)).
+Mail's own code (`app/`, `scripts/`, `patches/`, `docs/`) is Copyright 2026 Pixalab Team. Mail is licensed under the
+GNU Affero General Public License, version 3 only (`AGPL-3.0-only`, [LICENSE](LICENSE)).
 
 - `upstream/` is Flectar Mail's code, with its own [LICENSE](upstream/LICENSE),
   [LICENSING.md](upstream/LICENSING.md), [THIRD_PARTY_NOTICES.md](upstream/THIRD_PARTY_NOTICES.md) and

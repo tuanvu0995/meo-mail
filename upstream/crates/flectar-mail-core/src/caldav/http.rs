@@ -113,7 +113,7 @@ impl HttpTransport {
     pub fn new(owner: Owner, auth: DavAuth, base_url: &str) -> Result<Self> {
         let base_url = validated_dav_url(base_url)?;
         let client = crate::net::proxy::http_builder(owner)
-            .user_agent("flectar-mail-caldav/0.1")
+            .user_agent("meoos-mail-caldav/0.1")
             .timeout(std::time::Duration::from_secs(45))
             .redirect(reqwest::redirect::Policy::custom(move |attempt| {
                 if attempt.previous().len() > 5 {

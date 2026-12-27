@@ -503,7 +503,7 @@ fn multipart(
     first: &[u8],
     second: &[u8],
 ) -> Vec<u8> {
-    let boundary = format!("flectar-{:032x}", rand::random::<u128>());
+    let boundary = format!("meoos-{:032x}", rand::random::<u128>());
     let alg = micalg
         .map(|s| format!("; micalg=\"{s}\""))
         .unwrap_or_default();

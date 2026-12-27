@@ -1162,7 +1162,7 @@ fn calendar_shell(method: &str, body: impl FnOnce(&mut String)) -> String {
     push_prop(
         &mut out,
         "PRODID",
-        "-//FlectarMail//FlectarMail Calendar//EN",
+        "-//MeoOS//Mail Calendar//EN",
     );
     push_prop(&mut out, "VERSION", "2.0");
     push_prop(&mut out, "METHOD", method);
@@ -2508,7 +2508,7 @@ pub fn build_reply_ics(spec: &ReplySpec) -> String {
     push_prop(
         &mut out,
         "PRODID",
-        "-//FlectarMail//FlectarMail Calendar//EN",
+        "-//MeoOS//Mail Calendar//EN",
     );
     push_prop(&mut out, "VERSION", "2.0");
     push_prop(&mut out, "METHOD", "REPLY");
@@ -2768,7 +2768,7 @@ mod tests {
             "",
             "PRODID:-//Example Corp//Calendar//EN\r\n",
             "PRODID:-//Apple Inc.//macOS 26.2//EN\r\n",
-            "PRODID:-//FlectarMail//FlectarMail Calendar//EN\r\n",
+            "PRODID:-//MeoOS//Mail Calendar//EN\r\n",
             "X-PRODID:-//Google Inc//Google Calendar 70.9054//EN\r\n",
         ] {
             assert_eq!(read(head, ""), text, "{head}");
@@ -3147,7 +3147,7 @@ mod tests {
             },
         ];
         let ics = build_request_ics(&InviteSpec {
-            uid: "abc-123@flectar-mail",
+            uid: "abc-123@meoos-mail",
             sequence: 0,
             summary: "Planning; H2, kickoff",
             description: Some("Line one\nline two"),
@@ -3163,7 +3163,7 @@ mod tests {
         assert_eq!(evs.len(), 1);
         let ev = &evs[0];
         assert_eq!(ev.method.as_deref(), Some("REQUEST"));
-        assert_eq!(ev.uid, "abc-123@flectar-mail");
+        assert_eq!(ev.uid, "abc-123@meoos-mail");
         assert_eq!(ev.summary.as_deref(), Some("Planning; H2, kickoff"));
         assert_eq!(ev.location.as_deref(), Some("Room 9"));
         assert_eq!(ev.organizer.as_deref(), Some("bd@northbeam.com"));

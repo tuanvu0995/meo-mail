@@ -31,9 +31,9 @@ use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 use url::Url;
 
-/// Flectar Mail's client identifier at AD FS, as the organization's
+/// Mail's own client identifier at AD FS (not Flectar's), as the organization's
 /// administrator registers it, a native client application.
-pub const CLIENT_ID: &str = "fa62b17e-b98d-4785-ad25-f26d8ed11119";
+pub const CLIENT_ID: &str = "610d0683-c1b4-48d0-b77b-00b8943ac83c";
 
 /// The ports of the redirect addresses registered with [`CLIENT_ID`],
 /// `http://127.0.0.1:23614/` and `http://127.0.0.1:29341/`, the second for
@@ -187,7 +187,7 @@ fn granted(body: &str) -> Result<Granted> {
         token_response_error(
             body,
             "the organization's sign-in server turned down the sign-in",
-            "the organization's sign-in server answered in a way Flectar Mail can't read",
+            "the organization's sign-in server answered in a way Mail can't read",
         )
     })?;
     validate_token_fields(
@@ -197,7 +197,7 @@ fn granted(body: &str) -> Result<Granted> {
     )?;
     let refresh_token = answer.refresh_token.ok_or_else(|| {
         CoreError::Auth(
-            "the organization's sign-in server didn't let Flectar Mail stay signed in. Its administrator can allow it".into(),
+            "the organization's sign-in server didn't let Mail stay signed in. Its administrator can allow it".into(),
         )
     })?;
     Ok(Granted {
@@ -229,7 +229,7 @@ fn adfs_authority(page: &str, server: &str) -> Result<Url> {
     // Flectar Mail can't send yet.
     if !url.path().to_ascii_lowercase().starts_with("/adfs/") {
         return Err(CoreError::Exchange(format!(
-            "{server} signs in at {}, which Flectar Mail can't use for Exchange Server yet. Sign in with a password",
+            "{server} signs in at {}, which Mail can't use for Exchange Server yet. Sign in with a password",
             url.host_str().unwrap_or_default()
         )));
     }

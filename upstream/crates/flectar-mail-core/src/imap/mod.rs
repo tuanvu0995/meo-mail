@@ -928,9 +928,9 @@ async fn identify_client(session: &mut Session) {
 
     match session
         .id([
-            ("name", Some("Flectar Mail")),
+            ("name", Some("MeoOS Mail")),
             ("version", Some(env!("CARGO_PKG_VERSION"))),
-            ("vendor", Some("Flectar")),
+            ("vendor", Some("MeoOS")),
         ])
         .await
     {

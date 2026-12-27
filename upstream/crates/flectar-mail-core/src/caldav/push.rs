@@ -927,7 +927,7 @@ fn generated_body(edit: &EventEdit<'_>, raw: Option<&str>) -> String {
     push_prop(
         &mut out,
         "PRODID",
-        "-//FlectarMail//FlectarMail Calendar//EN",
+        "-//MeoOS//Mail Calendar//EN",
     );
     push_prop(&mut out, "VERSION", "2.0");
     push_prop(&mut out, "BEGIN", "VEVENT");
@@ -1439,7 +1439,7 @@ mod tests {
                     c,
                     1,
                     None,
-                    "new-1@flectar-mail",
+                    "new-1@meoos-mail",
                     "Fresh",
                     None,
                     None,
@@ -1487,7 +1487,7 @@ mod tests {
             row.caldav_href
                 .as_deref()
                 .unwrap()
-                .ends_with("new-1@flectar-mail.ics")
+                .ends_with("new-1@meoos-mail.ics")
         );
     }
 
@@ -2664,7 +2664,7 @@ mod tests {
                     c,
                     1,
                     Some(10),
-                    "local-1@flectar-mail",
+                    "local-1@meoos-mail",
                     "Planning",
                     None,
                     None,
@@ -2810,7 +2810,7 @@ mod tests {
         );
         let new = new_lines(&body);
         assert_eq!(new.len(), 3, "{new:?}");
-        assert!(new[0].starts_with("UID:") && new[0].ends_with("@flectar-mail"));
+        assert!(new[0].starts_with("UID:") && new[0].ends_with("@meoos-mail"));
         assert_eq!(new[1..], ["DESCRIPTION:Reminder", "TRIGGER:-PT1H"]);
         let gone: Vec<String> = unfolded(SERVER_COPY)
             .into_iter()
@@ -3127,10 +3127,10 @@ mod tests {
                 .unwrap();
             }
         };
-        insert("timed@flectar-mail", false, None).await;
-        insert("all-day@flectar-mail", true, None).await;
-        insert("chosen@flectar-mail", false, Some("[5]")).await;
-        insert("none@flectar-mail", false, Some("[]")).await;
+        insert("timed@meoos-mail", false, None).await;
+        insert("all-day@meoos-mail", true, None).await;
+        insert("chosen@meoos-mail", false, Some("[5]")).await;
+        insert("none@meoos-mail", false, Some("[]")).await;
         let created = || DavResponse {
             status: 201,
             etag: Some("\"n\"".into()),
@@ -3155,12 +3155,12 @@ mod tests {
                     .collect::<Vec<_>>()
             };
             assert_eq!(
-                triggers("timed@flectar-mail"),
+                triggers("timed@meoos-mail"),
                 ["TRIGGER:-PT15M", "TRIGGER:-PT1H"]
             );
-            assert!(triggers("all-day@flectar-mail").is_empty());
-            assert_eq!(triggers("chosen@flectar-mail"), ["TRIGGER:-PT5M"]);
-            assert!(triggers("none@flectar-mail").is_empty());
+            assert!(triggers("all-day@meoos-mail").is_empty());
+            assert_eq!(triggers("chosen@meoos-mail"), ["TRIGGER:-PT5M"]);
+            assert!(triggers("none@meoos-mail").is_empty());
         }
 
         // What went up is the server's now: the choices no longer wait.

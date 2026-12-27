@@ -101,13 +101,13 @@ impl Unsealed {
     fn sealed_unreadable(&self) -> CoreError {
         CoreError::CredentialStoreUnavailable(match self {
             Self::NoPortal(detail) => format!(
-                "Flectar Mail's credentials are sealed with your desktop keyring through the Secret portal, which this session doesn't offer ({detail})"
+                "Mail's credentials are sealed with your desktop keyring through the Secret portal, which this session doesn't offer ({detail})"
             ),
             Self::Refused(detail) => format!(
-                "Flectar Mail's credentials are sealed with your desktop keyring through the Secret portal, which gave no secret ({detail}); unlock your keyring and try again"
+                "Mail's credentials are sealed with your desktop keyring through the Secret portal, which gave no secret ({detail}); unlock your keyring and try again"
             ),
             Self::Cancelled => {
-                "the request for Flectar Mail's secret was cancelled; try again and allow it".into()
+                "the request for Mail's secret was cancelled; try again and allow it".into()
             }
             Self::Changing => WALLET_CLOSED.into(),
         })
@@ -265,7 +265,7 @@ impl PortalCredentialStore {
             Ok(_) => Ok(()),
             Err(CoreError::CredentialStoreUnavailable(message)) => {
                 Err(CoreError::CredentialStoreUnavailable(format!(
-                    "{message}. {}, so Flectar Mail needs access to the keyring: run `{}` and start it again",
+                    "{message}. {}, so Mail needs access to the keyring: run `{}` and start it again",
                     unsealed.reason(),
                     self.grant_keyring
                 )))
@@ -549,7 +549,7 @@ mod tests {
                 error.to_string(),
                 format!(
                     "secure credential storage is unavailable: {} can't be opened with the secret \
-                     your desktop keyring gave. Unlock your keyring and start Flectar Mail again. \
+                     your desktop keyring gave. Unlock your keyring and start Mail again. \
                      If that doesn't help, delete the file and sign in to your accounts again",
                     sealed_in(&directory).display()
                 )
@@ -596,7 +596,7 @@ mod tests {
                 store.load(1, Slot::Password).unwrap_err().to_string(),
                 format!(
                     "secure credential storage is unavailable: no keyring service is running. \
-                     {why}, so Flectar Mail needs access to the keyring: run `{GRANT}` and start \
+                     {why}, so Mail needs access to the keyring: run `{GRANT}` and start \
                      it again"
                 )
             );
@@ -705,7 +705,7 @@ mod tests {
             ),
             (
                 Answer::Cancelled,
-                "the request for Flectar Mail's secret was cancelled; try again and allow it",
+                "the request for Mail's secret was cancelled; try again and allow it",
             ),
             (Answer::NewSecret, WALLET_CLOSED),
         ] {

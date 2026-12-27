@@ -1,0 +1,1804 @@
+diff --git a/crates/flectar-mail-core/src/accounts/autoconfig/dav.rs b/crates/flectar-mail-core/src/accounts/autoconfig/dav.rs
+index 8f7953a..c6bcffe 100644
+--- a/crates/flectar-mail-core/src/accounts/autoconfig/dav.rs
++++ b/crates/flectar-mail-core/src/accounts/autoconfig/dav.rs
+@@ -208,7 +208,7 @@ fn probe_client() -> reqwest::Result<reqwest::Client> {
+     proxy::http_builder(Owner::App)
+         // Each redirect is checked and followed below.
+         .redirect(reqwest::redirect::Policy::none())
+-        .user_agent(concat!("Flectar-Mail/", env!("CARGO_PKG_VERSION")))
++        .user_agent(concat!("MeoOS-Mail/", env!("CARGO_PKG_VERSION")))
+         .build()
+ }
+ 
+diff --git a/crates/flectar-mail-core/src/accounts/autoconfig/mod.rs b/crates/flectar-mail-core/src/accounts/autoconfig/mod.rs
+index f31258f..6a5bb47 100644
+--- a/crates/flectar-mail-core/src/accounts/autoconfig/mod.rs
++++ b/crates/flectar-mail-core/src/accounts/autoconfig/mod.rs
+@@ -358,7 +358,7 @@ fn client() -> reqwest::Result<reqwest::Client> {
+                 attempt.stop()
+             }
+         }))
+-        .user_agent(concat!("Flectar-Mail/", env!("CARGO_PKG_VERSION")))
++        .user_agent(concat!("MeoOS-Mail/", env!("CARGO_PKG_VERSION")))
+         .build()
+ }
+ 
+diff --git a/crates/flectar-mail-core/src/accounts/credentials/portal.rs b/crates/flectar-mail-core/src/accounts/credentials/portal.rs
+index 9b415c3..b9de2ce 100644
+--- a/crates/flectar-mail-core/src/accounts/credentials/portal.rs
++++ b/crates/flectar-mail-core/src/accounts/credentials/portal.rs
+@@ -101,13 +101,13 @@ impl Unsealed {
+     fn sealed_unreadable(&self) -> CoreError {
+         CoreError::CredentialStoreUnavailable(match self {
+             Self::NoPortal(detail) => format!(
+-                "Flectar Mail's credentials are sealed with your desktop keyring through the Secret portal, which this session doesn't offer ({detail})"
++                "Mail's credentials are sealed with your desktop keyring through the Secret portal, which this session doesn't offer ({detail})"
+             ),
+             Self::Refused(detail) => format!(
+-                "Flectar Mail's credentials are sealed with your desktop keyring through the Secret portal, which gave no secret ({detail}); unlock your keyring and try again"
++                "Mail's credentials are sealed with your desktop keyring through the Secret portal, which gave no secret ({detail}); unlock your keyring and try again"
+             ),
+             Self::Cancelled => {
+-                "the request for Flectar Mail's secret was cancelled; try again and allow it".into()
++                "the request for Mail's secret was cancelled; try again and allow it".into()
+             }
+             Self::Changing => WALLET_CLOSED.into(),
+         })
+@@ -265,7 +265,7 @@ impl PortalCredentialStore {
+             Ok(_) => Ok(()),
+             Err(CoreError::CredentialStoreUnavailable(message)) => {
+                 Err(CoreError::CredentialStoreUnavailable(format!(
+-                    "{message}. {}, so Flectar Mail needs access to the keyring: run `{}` and start it again",
++                    "{message}. {}, so Mail needs access to the keyring: run `{}` and start it again",
+                     unsealed.reason(),
+                     self.grant_keyring
+                 )))
+@@ -549,7 +549,7 @@ mod tests {
+                 error.to_string(),
+                 format!(
+                     "secure credential storage is unavailable: {} can't be opened with the secret \
+-                     your desktop keyring gave. Unlock your keyring and start Flectar Mail again. \
++                     your desktop keyring gave. Unlock your keyring and start Mail again. \
+                      If that doesn't help, delete the file and sign in to your accounts again",
+                     sealed_in(&directory).display()
+                 )
+@@ -596,7 +596,7 @@ mod tests {
+                 store.load(1, Slot::Password).unwrap_err().to_string(),
+                 format!(
+                     "secure credential storage is unavailable: no keyring service is running. \
+-                     {why}, so Flectar Mail needs access to the keyring: run `{GRANT}` and start \
++                     {why}, so Mail needs access to the keyring: run `{GRANT}` and start \
+                      it again"
+                 )
+             );
+@@ -705,7 +705,7 @@ mod tests {
+             ),
+             (
+                 Answer::Cancelled,
+-                "the request for Flectar Mail's secret was cancelled; try again and allow it",
++                "the request for Mail's secret was cancelled; try again and allow it",
+             ),
+             (Answer::NewSecret, WALLET_CLOSED),
+         ] {
+diff --git a/crates/flectar-mail-core/src/accounts/credentials/sealed_file.rs b/crates/flectar-mail-core/src/accounts/credentials/sealed_file.rs
+index 6a09a42..9e812f8 100644
+--- a/crates/flectar-mail-core/src/accounts/credentials/sealed_file.rs
++++ b/crates/flectar-mail-core/src/accounts/credentials/sealed_file.rs
+@@ -221,7 +221,7 @@ fn sealing_failed() -> CoreError {
+ fn unreadable(path: &Path) -> CoreError {
+     CoreError::CredentialStoreUnavailable(format!(
+         "{} can't be opened with the secret your desktop keyring gave. Unlock your keyring and \
+-         start Flectar Mail again. If that doesn't help, delete the file and sign in to your \
++         start Mail again. If that doesn't help, delete the file and sign in to your \
+          accounts again",
+         path.display()
+     ))
+diff --git a/crates/flectar-mail-core/src/accounts/credentials/system/secret_service.rs b/crates/flectar-mail-core/src/accounts/credentials/system/secret_service.rs
+index 978347a..86d0867 100644
+--- a/crates/flectar-mail-core/src/accounts/credentials/system/secret_service.rs
++++ b/crates/flectar-mail-core/src/accounts/credentials/system/secret_service.rs
+@@ -66,7 +66,7 @@ const DISMISSED: &str = "the keyring prompt was dismissed; try again and unlock
+ const NOT_SHOWN: &str = "the keyring prompt could not be shown; try again, or unlock or create \
+                          the keyring in your keyring manager";
+ const DENIED: &str = "the keyring denied access; try again and allow it when asked, or restart \
+-                      Flectar Mail if it doesn't ask";
++                      Mail if it doesn't ask";
+ 
+ /// Why a call came to nothing though no other program failed.
+ #[derive(Debug)]
+diff --git a/crates/flectar-mail-core/src/ai/mod.rs b/crates/flectar-mail-core/src/ai/mod.rs
+index 53ca5a9..6f2243a 100644
+--- a/crates/flectar-mail-core/src/ai/mod.rs
++++ b/crates/flectar-mail-core/src/ai/mod.rs
+@@ -291,7 +291,7 @@ fn ai_http_client() -> Result<reqwest::Client> {
+             builder
+                 .connect_timeout(std::time::Duration::from_secs(15))
+                 .redirect(reqwest::redirect::Policy::none())
+-                .user_agent(concat!("Flectar-Mail/", env!("CARGO_PKG_VERSION")))
++                .user_agent(concat!("MeoOS-Mail/", env!("CARGO_PKG_VERSION")))
+         });
+     HTTP.get(crate::net::proxy::Owner::App).map_err(|error| {
+         CoreError::Network(format!("AI HTTP client configuration failed: {error}"))
+diff --git a/crates/flectar-mail-core/src/auto_replies.rs b/crates/flectar-mail-core/src/auto_replies.rs
+index 94d6918..d12d41c 100644
+--- a/crates/flectar-mail-core/src/auto_replies.rs
++++ b/crates/flectar-mail-core/src/auto_replies.rs
+@@ -94,7 +94,7 @@ impl Core {
+                             })
+                             .await?;
+                         return Err(CoreError::Auth(
+-                            "Google didn't let Flectar Mail change this account's Gmail \
++                            "Google didn't let Mail change this account's Gmail \
+                              settings. Save again to allow it"
+                                 .into(),
+                         ));
+@@ -118,7 +118,7 @@ impl Core {
+                 {
+                     Err(CoreError::NeedsReauth) => {
+                         return Err(CoreError::Auth(
+-                            "Microsoft didn't let Flectar Mail change this account's settings. \
++                            "Microsoft didn't let Mail change this account's settings. \
+                              Sign in to the account again, then save again"
+                                 .into(),
+                         ));
+@@ -146,7 +146,7 @@ impl Core {
+                     crate::jmap::vacation::save(&connected, &reply).await?
+                 } else {
+                     return Err(CoreError::Other(
+-                        "Flectar Mail can't set this account's automatic replies yet".into(),
++                        "Mail can't set this account's automatic replies yet".into(),
+                     ));
+                 }
+             }
+@@ -176,7 +176,7 @@ impl Core {
+             }
+             Provider::Generic => {
+                 return Err(CoreError::Other(
+-                    "Flectar Mail can't set this account's automatic replies".into(),
++                    "Mail can't set this account's automatic replies".into(),
+                 ));
+             }
+         };
+diff --git a/crates/flectar-mail-core/src/auto_replies/graph.rs b/crates/flectar-mail-core/src/auto_replies/graph.rs
+index 724abaa..3d07d8f 100644
+--- a/crates/flectar-mail-core/src/auto_replies/graph.rs
++++ b/crates/flectar-mail-core/src/auto_replies/graph.rs
+@@ -156,7 +156,7 @@ impl GraphReplies {
+             .connect_timeout(Duration::from_secs(10))
+             .timeout(Duration::from_secs(30))
+             .redirect(reqwest::redirect::Policy::none())
+-            .user_agent(concat!("Flectar-Mail/", env!("CARGO_PKG_VERSION")))
++            .user_agent(concat!("MeoOS-Mail/", env!("CARGO_PKG_VERSION")))
+             .build()
+             .map_err(|error| CoreError::Network(error.to_string()))?;
+         Ok(Self {
+diff --git a/crates/flectar-mail-core/src/caldav/http.rs b/crates/flectar-mail-core/src/caldav/http.rs
+index b73f78c..e9b3bbd 100644
+--- a/crates/flectar-mail-core/src/caldav/http.rs
++++ b/crates/flectar-mail-core/src/caldav/http.rs
+@@ -113,7 +113,7 @@ impl HttpTransport {
+     pub fn new(owner: Owner, auth: DavAuth, base_url: &str) -> Result<Self> {
+         let base_url = validated_dav_url(base_url)?;
+         let client = crate::net::proxy::http_builder(owner)
+-            .user_agent("flectar-mail-caldav/0.1")
++            .user_agent("meoos-mail-caldav/0.1")
+             .timeout(std::time::Duration::from_secs(45))
+             .redirect(reqwest::redirect::Policy::custom(move |attempt| {
+                 if attempt.previous().len() > 5 {
+diff --git a/crates/flectar-mail-core/src/caldav/push.rs b/crates/flectar-mail-core/src/caldav/push.rs
+index c54b6ae..7eca425 100644
+--- a/crates/flectar-mail-core/src/caldav/push.rs
++++ b/crates/flectar-mail-core/src/caldav/push.rs
+@@ -927,7 +927,7 @@ fn generated_body(edit: &EventEdit<'_>, raw: Option<&str>) -> String {
+     push_prop(
+         &mut out,
+         "PRODID",
+-        "-//FlectarMail//FlectarMail Calendar//EN",
++        "-//MeoOS//Mail Calendar//EN",
+     );
+     push_prop(&mut out, "VERSION", "2.0");
+     push_prop(&mut out, "BEGIN", "VEVENT");
+@@ -1439,7 +1439,7 @@ mod tests {
+                     c,
+                     1,
+                     None,
+-                    "new-1@flectar-mail",
++                    "new-1@meoos-mail",
+                     "Fresh",
+                     None,
+                     None,
+@@ -1487,7 +1487,7 @@ mod tests {
+             row.caldav_href
+                 .as_deref()
+                 .unwrap()
+-                .ends_with("new-1@flectar-mail.ics")
++                .ends_with("new-1@meoos-mail.ics")
+         );
+     }
+ 
+@@ -2664,7 +2664,7 @@ mod tests {
+                     c,
+                     1,
+                     Some(10),
+-                    "local-1@flectar-mail",
++                    "local-1@meoos-mail",
+                     "Planning",
+                     None,
+                     None,
+@@ -2810,7 +2810,7 @@ mod tests {
+         );
+         let new = new_lines(&body);
+         assert_eq!(new.len(), 3, "{new:?}");
+-        assert!(new[0].starts_with("UID:") && new[0].ends_with("@flectar-mail"));
++        assert!(new[0].starts_with("UID:") && new[0].ends_with("@meoos-mail"));
+         assert_eq!(new[1..], ["DESCRIPTION:Reminder", "TRIGGER:-PT1H"]);
+         let gone: Vec<String> = unfolded(SERVER_COPY)
+             .into_iter()
+@@ -3127,10 +3127,10 @@ mod tests {
+                 .unwrap();
+             }
+         };
+-        insert("timed@flectar-mail", false, None).await;
+-        insert("all-day@flectar-mail", true, None).await;
+-        insert("chosen@flectar-mail", false, Some("[5]")).await;
+-        insert("none@flectar-mail", false, Some("[]")).await;
++        insert("timed@meoos-mail", false, None).await;
++        insert("all-day@meoos-mail", true, None).await;
++        insert("chosen@meoos-mail", false, Some("[5]")).await;
++        insert("none@meoos-mail", false, Some("[]")).await;
+         let created = || DavResponse {
+             status: 201,
+             etag: Some("\"n\"".into()),
+@@ -3155,12 +3155,12 @@ mod tests {
+                     .collect::<Vec<_>>()
+             };
+             assert_eq!(
+-                triggers("timed@flectar-mail"),
++                triggers("timed@meoos-mail"),
+                 ["TRIGGER:-PT15M", "TRIGGER:-PT1H"]
+             );
+-            assert!(triggers("all-day@flectar-mail").is_empty());
+-            assert_eq!(triggers("chosen@flectar-mail"), ["TRIGGER:-PT5M"]);
+-            assert!(triggers("none@flectar-mail").is_empty());
++            assert!(triggers("all-day@meoos-mail").is_empty());
++            assert_eq!(triggers("chosen@meoos-mail"), ["TRIGGER:-PT5M"]);
++            assert!(triggers("none@meoos-mail").is_empty());
+         }
+ 
+         // What went up is the server's now: the choices no longer wait.
+diff --git a/crates/flectar-mail-core/src/calendar/edit.rs b/crates/flectar-mail-core/src/calendar/edit.rs
+index 66514bb..d3aa536 100644
+--- a/crates/flectar-mail-core/src/calendar/edit.rs
++++ b/crates/flectar-mail-core/src/calendar/edit.rs
+@@ -1176,7 +1176,7 @@ fn as_stored(parts: &mut CalendarParts) {
+     {
+         parts
+             .properties
+-            .insert(0, "PRODID:-//FlectarMail//FlectarMail Calendar//EN".into());
++            .insert(0, "PRODID:-//MeoOS//Mail Calendar//EN".into());
+     }
+ }
+ 
+@@ -1674,7 +1674,7 @@ fn alarm_uid(block: &mut Vec<String>) -> String {
+ 
+ /// A UID for a new alarm (RFC 9074 §4).
+ fn new_alarm_uid() -> String {
+-    format!("{}-{}@flectar-mail", now_ms(), rand_token())
++    format!("{}-{}@meoos-mail", now_ms(), rand_token())
+ }
+ 
+ /// An alarm that brings back at `until` the reminder of `original`, whose
+diff --git a/crates/flectar-mail-core/src/calendar/edit_tests.rs b/crates/flectar-mail-core/src/calendar/edit_tests.rs
+index 3bbd788..92fb9db 100644
+--- a/crates/flectar-mail-core/src/calendar/edit_tests.rs
++++ b/crates/flectar-mail-core/src/calendar/edit_tests.rs
+@@ -383,7 +383,7 @@ fn the_copy_on_the_server_is_no_scheduling_message() {
+         out[..3],
+         [
+             "BEGIN:VCALENDAR",
+-            "PRODID:-//FlectarMail//FlectarMail Calendar//EN",
++            "PRODID:-//MeoOS//Mail Calendar//EN",
+             "VERSION:2.0"
+         ]
+     );
+@@ -473,7 +473,7 @@ fn chosen_reminders_take_the_place_of_the_ones_a_person_chooses() {
+     let added: Vec<&str> = after[4].split('|').collect();
+     assert_eq!(added.len(), 4, "{added:?}");
+     assert!(
+-        added[0].starts_with("UID:") && added[0].ends_with("@flectar-mail"),
++        added[0].starts_with("UID:") && added[0].ends_with("@meoos-mail"),
+         "{added:?}"
+     );
+     assert_eq!(
+diff --git a/crates/flectar-mail-core/src/calendar/mod.rs b/crates/flectar-mail-core/src/calendar/mod.rs
+index ecc3e54..42ff818 100644
+--- a/crates/flectar-mail-core/src/calendar/mod.rs
++++ b/crates/flectar-mail-core/src/calendar/mod.rs
+@@ -1162,7 +1162,7 @@ fn calendar_shell(method: &str, body: impl FnOnce(&mut String)) -> String {
+     push_prop(
+         &mut out,
+         "PRODID",
+-        "-//FlectarMail//FlectarMail Calendar//EN",
++        "-//MeoOS//Mail Calendar//EN",
+     );
+     push_prop(&mut out, "VERSION", "2.0");
+     push_prop(&mut out, "METHOD", method);
+@@ -2508,7 +2508,7 @@ pub fn build_reply_ics(spec: &ReplySpec) -> String {
+     push_prop(
+         &mut out,
+         "PRODID",
+-        "-//FlectarMail//FlectarMail Calendar//EN",
++        "-//MeoOS//Mail Calendar//EN",
+     );
+     push_prop(&mut out, "VERSION", "2.0");
+     push_prop(&mut out, "METHOD", "REPLY");
+@@ -2768,7 +2768,7 @@ mod tests {
+             "",
+             "PRODID:-//Example Corp//Calendar//EN\r\n",
+             "PRODID:-//Apple Inc.//macOS 26.2//EN\r\n",
+-            "PRODID:-//FlectarMail//FlectarMail Calendar//EN\r\n",
++            "PRODID:-//MeoOS//Mail Calendar//EN\r\n",
+             "X-PRODID:-//Google Inc//Google Calendar 70.9054//EN\r\n",
+         ] {
+             assert_eq!(read(head, ""), text, "{head}");
+@@ -3147,7 +3147,7 @@ mod tests {
+             },
+         ];
+         let ics = build_request_ics(&InviteSpec {
+-            uid: "abc-123@flectar-mail",
++            uid: "abc-123@meoos-mail",
+             sequence: 0,
+             summary: "Planning; H2, kickoff",
+             description: Some("Line one\nline two"),
+@@ -3163,7 +3163,7 @@ mod tests {
+         assert_eq!(evs.len(), 1);
+         let ev = &evs[0];
+         assert_eq!(ev.method.as_deref(), Some("REQUEST"));
+-        assert_eq!(ev.uid, "abc-123@flectar-mail");
++        assert_eq!(ev.uid, "abc-123@meoos-mail");
+         assert_eq!(ev.summary.as_deref(), Some("Planning; H2, kickoff"));
+         assert_eq!(ev.location.as_deref(), Some("Room 9"));
+         assert_eq!(ev.organizer.as_deref(), Some("bd@northbeam.com"));
+diff --git a/crates/flectar-mail-core/src/carddav/http.rs b/crates/flectar-mail-core/src/carddav/http.rs
+index 9b63ba2..44715c2 100644
+--- a/crates/flectar-mail-core/src/carddav/http.rs
++++ b/crates/flectar-mail-core/src/carddav/http.rs
+@@ -84,7 +84,7 @@ impl HttpTransport {
+     pub fn new(owner: Owner, auth: DavAuth, base_url: &str) -> Result<Self> {
+         let base_url = validated_url(base_url)?;
+         let client = crate::net::proxy::http_builder(owner)
+-            .user_agent("flectar-mail-carddav/0.1")
++            .user_agent("meoos-mail-carddav/0.1")
+             .timeout(std::time::Duration::from_secs(45))
+             .redirect(reqwest::redirect::Policy::custom(move |attempt| {
+                 if attempt.previous().len() >= 5 {
+diff --git a/crates/flectar-mail-core/src/db/repo/calendar.rs b/crates/flectar-mail-core/src/db/repo/calendar.rs
+index 2c92234..4659ff8 100644
+--- a/crates/flectar-mail-core/src/db/repo/calendar.rs
++++ b/crates/flectar-mail-core/src/db/repo/calendar.rs
+@@ -2839,7 +2839,7 @@ mod tests {
+             &c,
+             1,
+             None,
+-            "mine@flectar-mail",
++            "mine@meoos-mail",
+             "Planning",
+             None,
+             None,
+@@ -2854,7 +2854,7 @@ mod tests {
+         .unwrap();
+         let reply = |partstat: &str, dtstamp: &str| {
+             format!(
+-                "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:mine@flectar-mail\r\nSEQUENCE:0\r\nDTSTAMP:{dtstamp}\r\nSUMMARY:Bob's copy\r\nORGANIZER:mailto:me@test.dev\r\nATTENDEE;PARTSTAT={partstat}:mailto:BOB@test.dev\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
++                "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:mine@meoos-mail\r\nSEQUENCE:0\r\nDTSTAMP:{dtstamp}\r\nSUMMARY:Bob's copy\r\nORGANIZER:mailto:me@test.dev\r\nATTENDEE;PARTSTAT={partstat}:mailto:BOB@test.dev\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+             )
+         };
+         let status = |c: &Connection| get(c, id).unwrap().unwrap().attendees[0].partstat.clone();
+@@ -3534,7 +3534,7 @@ mod tests {
+             &c,
+             1,
+             None,
+-            "local-1@flectar-mail",
++            "local-1@meoos-mail",
+             "Planning",
+             Some("Room 9"),
+             None,
+@@ -3562,7 +3562,7 @@ mod tests {
+             &c,
+             1,
+             Some(cal),
+-            "hidden-1@flectar-mail",
++            "hidden-1@meoos-mail",
+             "Hidden event",
+             None,
+             None,
+@@ -3726,8 +3726,8 @@ mod tests {
+         let c = testutil::calendar_conn();
+         let mut ids = Vec::new();
+         for (uid, url) in [
+-            ("same@flectar-mail", "https://meet.google.com/aaa-bbbb-ccc"),
+-            ("page@flectar-mail", "https://example.com/launch"),
++            ("same@meoos-mail", "https://meet.google.com/aaa-bbbb-ccc"),
++            ("page@meoos-mail", "https://example.com/launch"),
+         ] {
+             let id = insert_local(
+                 &c,
+@@ -3816,17 +3816,17 @@ mod tests {
+             ),
+             // Made here: before it reaches a server, and after.
+             (
+-                "new@flectar-mail",
++                "new@meoos-mail",
+                 Some("Room https://acme.zoom.us/j/4"),
+                 Some("https://acme.zoom.us/j/3"),
+                 None,
+             ),
+             (
+-                "sent@flectar-mail",
++                "sent@meoos-mail",
+                 None,
+                 Some("https://acme.zoom.us/j/5"),
+                 Some(raw(
+-                    "sent@flectar-mail",
++                    "sent@meoos-mail",
+                     "URL:https://meet.google.com/aaa-bbbb-ccc\r\n",
+                 )),
+             ),
+@@ -4223,7 +4223,7 @@ mod tests {
+             &c,
+             1,
+             Some(cal),
+-            "u1@flectar-mail",
++            "u1@meoos-mail",
+             "Planning",
+             None,
+             Some("Agenda"),
+@@ -4288,7 +4288,7 @@ mod tests {
+             &c,
+             1,
+             Some(cal),
+-            "u1@flectar-mail",
++            "u1@meoos-mail",
+             "Planning",
+             None,
+             None,
+@@ -4348,7 +4348,7 @@ mod tests {
+             &c,
+             1,
+             Some(cal),
+-            "u1@flectar-mail",
++            "u1@meoos-mail",
+             "Planning",
+             None,
+             None,
+@@ -4394,7 +4394,7 @@ mod tests {
+             &c,
+             1,
+             Some(cal),
+-            "u1@flectar-mail",
++            "u1@meoos-mail",
+             "Edit me",
+             None,
+             None,
+@@ -4443,7 +4443,7 @@ mod tests {
+ 
+         // Remote pull must not clobber the dirty row.
+         let mut remote = sample_ics_event();
+-        remote.uid = "u1@flectar-mail".into();
++        remote.uid = "u1@meoos-mail".into();
+         remote.summary = Some("Server version".into());
+         upsert_remote(
+             &c,
+@@ -4803,7 +4803,7 @@ mod tests {
+             &c,
+             1,
+             None,
+-            "bad-attendees@flectar-mail",
++            "bad-attendees@meoos-mail",
+             "Corrupt",
+             None,
+             None,
+diff --git a/crates/flectar-mail-core/src/device_sync/mod.rs b/crates/flectar-mail-core/src/device_sync/mod.rs
+index 77ac911..dcb6891 100644
+--- a/crates/flectar-mail-core/src/device_sync/mod.rs
++++ b/crates/flectar-mail-core/src/device_sync/mod.rs
+@@ -41,7 +41,7 @@ use tokio::task::JoinHandle;
+ 
+ /// Flectar's sync server. A device can use another; the address travels to
+ /// new devices when they pair.
+-pub const DEFAULT_SERVER_URL: &str = "https://mail-sync.flectar.com";
++pub const DEFAULT_SERVER_URL: &str = "https://mail-sync.invalid";
+ 
+ /// How often a device that syncs looks for local changes. Uploads follow
+ /// within this time even when no part of the app asks for a sync.
+@@ -420,7 +420,7 @@ impl Service {
+     pub(crate) fn new() -> Self {
+         // Through the app's proxy setting, like the app's other connections.
+         let http = crate::net::proxy::http_builder(crate::net::proxy::Owner::App)
+-            .user_agent(concat!("flectar-mail/", env!("CARGO_PKG_VERSION")))
++            .user_agent(concat!("meoos-mail/", env!("CARGO_PKG_VERSION")))
+             .connect_timeout(Duration::from_secs(15))
+             // No overall timeout: event streams stay open and pairing reads
+             // wait up to 25 s. Servers send a keep-alive every 15 s.
+@@ -457,7 +457,7 @@ impl Service {
+ 
+     fn require_client(&self) -> Result<Arc<SyncClient>> {
+         self.client()
+-            .ok_or_else(|| CoreError::Other("Flectar Mail Sync is off on this device".into()))
++            .ok_or_else(|| CoreError::Other("Mail Sync is off on this device".into()))
+     }
+ 
+     fn end_pairing(&self) {
+@@ -664,7 +664,7 @@ impl Core {
+                 Ok(true) => last_pull = tokio::time::Instant::now(),
+                 Ok(false) => {}
+                 Err(error) => {
+-                    tracing::info!(%error, "Flectar Mail Sync run failed");
++                    tracing::info!(%error, "Mail Sync run failed");
+                 }
+             }
+             let failed = matches!(
+@@ -1007,7 +1007,7 @@ impl Core {
+         let service = self.sync_service();
+         service.resume_pending.store(false, Ordering::Relaxed);
+         if let Err(error) = self.resume_device_sync().await {
+-            tracing::warn!(%error, "could not resume Flectar Mail Sync");
++            tracing::warn!(%error, "could not resume Mail Sync");
+             // Everything stays as it was until the keys can be read.
+             service.resume_pending.store(true, Ordering::Relaxed);
+             self.set_sync_state(DeviceSyncState::Error(error.to_string()));
+@@ -1023,12 +1023,12 @@ impl Core {
+         {
+             Ok(encoded) => STANDARD
+                 .decode(encoded.trim())
+-                .map_err(|_| CoreError::Other("stored Flectar Mail Sync keys are damaged".into()))
++                .map_err(|_| CoreError::Other("stored Mail Sync keys are damaged".into()))
+                 .and_then(|bytes| Secrets::from_bytes(&bytes).map_err(sync_error))?,
+             Err(error) if credentials::is_missing(&error) => {
+                 // The keys are gone, so this device cannot sign in to its
+                 // group again: it has to rejoin.
+-                tracing::warn!("Flectar Mail Sync keys are missing; turning sync off");
++                tracing::warn!("Mail Sync keys are missing; turning sync off");
+                 self.drop_sync_state(DeviceSyncState::Off, scheduled::Departure::Alone)
+                     .await?;
+                 return Ok(());
+@@ -1126,7 +1126,7 @@ impl Core {
+                         }
+                     }
+                     Err(error) => {
+-                        tracing::debug!(%error, "Flectar Mail Sync events unavailable");
++                        tracing::debug!(%error, "Mail Sync events unavailable");
+                     }
+                 }
+                 tokio::time::sleep(backoff).await;
+@@ -1215,7 +1215,7 @@ impl Core {
+                 .write(move |conn| {
+                     let tx = conn.transaction()?;
+                     let row = store::load_row(&tx)?
+-                        .ok_or_else(|| CoreError::Other("Flectar Mail Sync is off".into()))?;
++                        .ok_or_else(|| CoreError::Other("Mail Sync is off".into()))?;
+                     let mirror = store::load_mirror(&tx)?;
+                     let local =
+                         collections::snapshot(&tx, &names, &mirror, (device_id, device_body))?;
+@@ -1245,7 +1245,7 @@ impl Core {
+             Ok(report) => report,
+             Err(error) => return self.sync_failed(error).await,
+         };
+-        tracing::debug!(?report, "Flectar Mail Sync run");
++        tracing::debug!(?report, "Mail Sync run");
+ 
+         let secrets = run.secrets.take();
+         let applied = {
+@@ -1292,7 +1292,7 @@ impl Core {
+         if let Some(secrets) = secrets
+             && let Err(error) = self.store_sync_secrets(&secrets).await
+         {
+-            tracing::warn!(%error, "could not store new Flectar Mail Sync keys");
++            tracing::warn!(%error, "could not store new Mail Sync keys");
+         }
+ 
+         for follow_up in applied.follow_ups {
+@@ -1417,7 +1417,7 @@ impl Core {
+     /// it keeps what was known.
+     async fn check_billing(&self) {
+         if let Err(error) = self.device_sync_refresh_billing().await {
+-            tracing::debug!(%error, "could not read Flectar Mail Sync billing");
++            tracing::debug!(%error, "could not read Mail Sync billing");
+         }
+     }
+ 
+@@ -1627,7 +1627,7 @@ impl Core {
+         if let Err(error) =
+             credentials::store_async(self.credentials.clone(), 0, Slot::SyncTrial, text).await
+         {
+-            tracing::warn!(%error, "could not remember the Flectar Mail Sync trial");
++            tracing::warn!(%error, "could not remember the Mail Sync trial");
+         }
+     }
+ 
+@@ -1978,7 +1978,7 @@ impl Core {
+             let own = client.identity().device_id();
+             if let Err(error) = client.remove_device(own).await {
+                 // The other devices can still remove this one themselves.
+-                tracing::warn!(%error, "could not leave the Flectar Mail Sync group");
++                tracing::warn!(%error, "could not leave the Mail Sync group");
+             }
+         }
+         self.drop_sync_state(DeviceSyncState::Off, departure).await
+@@ -1992,7 +1992,7 @@ impl Core {
+             let own = client.identity().device_id();
+             if let Err(error) = client.remove_device(own).await {
+                 // The other devices can still remove this one themselves.
+-                tracing::warn!(%error, "could not leave the Flectar Mail Sync group");
++                tracing::warn!(%error, "could not leave the Mail Sync group");
+             }
+         }
+         self.drop_sync_state(DeviceSyncState::Off, scheduled::Departure::Kept)
+diff --git a/crates/flectar-mail-core/src/device_sync/sign_ins.rs b/crates/flectar-mail-core/src/device_sync/sign_ins.rs
+index 04e929f..8fa12ff 100644
+--- a/crates/flectar-mail-core/src/device_sync/sign_ins.rs
++++ b/crates/flectar-mail-core/src/device_sync/sign_ins.rs
+@@ -228,9 +228,9 @@ fn newest_key(secrets: &Secrets) -> Result<(u64, [u8; 32])> {
+         .roots
+         .keys()
+         .next_back()
+-        .ok_or_else(|| CoreError::Other("Flectar Mail Sync has no keys yet".into()))?;
++        .ok_or_else(|| CoreError::Other("Mail Sync has no keys yet".into()))?;
+     let key = key(secrets, epoch)
+-        .ok_or_else(|| CoreError::Other("Flectar Mail Sync has no keys yet".into()))?;
++        .ok_or_else(|| CoreError::Other("Mail Sync has no keys yet".into()))?;
+     Ok((epoch, key))
+ }
+ 
+@@ -266,7 +266,7 @@ pub(super) fn fingerprint(secrets: &Secrets, secret: &[u8]) -> Result<Vec<u8>> {
+         .keys()
+         .next()
+         .and_then(|epoch| key(secrets, *epoch))
+-        .ok_or_else(|| CoreError::Other("Flectar Mail Sync has no keys yet".into()))?;
++        .ok_or_else(|| CoreError::Other("Mail Sync has no keys yet".into()))?;
+     Ok(flectar_mail_sync_crypto::hkdf_sha256(&key, &[FINGERPRINT_LABEL, secret]).to_vec())
+ }
+ 
+diff --git a/crates/flectar-mail-core/src/event_reminders_tests.rs b/crates/flectar-mail-core/src/event_reminders_tests.rs
+index a67546d..797fff6 100644
+--- a/crates/flectar-mail-core/src/event_reminders_tests.rs
++++ b/crates/flectar-mail-core/src/event_reminders_tests.rs
+@@ -154,7 +154,7 @@ async fn an_event_made_here_reminds_fifteen_minutes_ahead_once() {
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + 20 * MINUTE;
+-    let id = made_here(&core, "a@flectar-mail", start, &[]).await;
++    let id = made_here(&core, "a@meoos-mail", start, &[]).await;
+ 
+     let (shown, next) = shown_at(&core, now).await;
+     assert!(shown.is_empty());
+@@ -188,7 +188,7 @@ async fn the_default_reminders_are_the_settings() {
+     core.set_settings(settings).await.unwrap();
+     let now = now();
+     let start = now + 2 * HOUR;
+-    made_here(&core, "a@flectar-mail", start, &[]).await;
++    made_here(&core, "a@meoos-mail", start, &[]).await;
+ 
+     assert_eq!(shown_at(&core, now).await.1, Some(start - HOUR));
+     assert_eq!(shown_at(&core, start - HOUR).await.0.len(), 1);
+@@ -205,7 +205,7 @@ async fn a_snoozed_reminder_shows_again_and_a_dismissed_one_does_not() {
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + 10 * MINUTE;
+-    let id = made_here(&core, "a@flectar-mail", start, &[]).await;
++    let id = made_here(&core, "a@meoos-mail", start, &[]).await;
+     assert_eq!(keys(&shown_at(&core, now).await.0), [(id, 0)]);
+ 
+     core.snooze_reminder(id, 0).await.unwrap();
+@@ -232,7 +232,7 @@ async fn a_snoozed_reminder_shows_again_and_a_dismissed_one_does_not() {
+ async fn joining_dismisses_and_gives_the_link() {
+     let (_tmp, core) = core().await;
+     let now = now();
+-    let id = made_here(&core, "a@flectar-mail", now + 5 * MINUTE, &[]).await;
++    let id = made_here(&core, "a@meoos-mail", now + 5 * MINUTE, &[]).await;
+     shown_at(&core, now).await;
+     assert_eq!(
+         core.join_from_reminder(id, 0).await.unwrap().as_deref(),
+@@ -320,8 +320,8 @@ async fn an_occurrence_changed_on_its_own_reminds_as_its_vevent_has_it() {
+ async fn a_missed_reminder_shows_while_its_event_is_on() {
+     let (_tmp, core) = core().await;
+     let now = now();
+-    let on = made_here(&core, "on@flectar-mail", now - 30 * MINUTE, &[]).await;
+-    made_here(&core, "over@flectar-mail", now - 2 * HOUR, &[]).await;
++    let on = made_here(&core, "on@meoos-mail", now - 30 * MINUTE, &[]).await;
++    made_here(&core, "over@meoos-mail", now - 2 * HOUR, &[]).await;
+     assert_eq!(keys(&shown_at(&core, now).await.0), [(on, 0)]);
+ }
+ 
+@@ -329,7 +329,7 @@ async fn a_missed_reminder_shows_while_its_event_is_on() {
+ async fn a_moved_event_reminds_again() {
+     let (_tmp, core) = core().await;
+     let now = now();
+-    let id = made_here(&core, "a@flectar-mail", now + 10 * MINUTE, &[]).await;
++    let id = made_here(&core, "a@meoos-mail", now + 10 * MINUTE, &[]).await;
+     shown_at(&core, now).await;
+ 
+     let later = now + 3 * HOUR;
+@@ -359,9 +359,9 @@ async fn deleted_cancelled_declined_and_hidden_events_stop_reminding() {
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + 10 * MINUTE;
+-    let deleted = made_here(&core, "deleted@flectar-mail", start, &[]).await;
+-    let cancelled = made_here(&core, "cancelled@flectar-mail", start, &[]).await;
+-    let declined = made_here(&core, "declined@flectar-mail", start, &[]).await;
++    let deleted = made_here(&core, "deleted@meoos-mail", start, &[]).await;
++    let cancelled = made_here(&core, "cancelled@meoos-mail", start, &[]).await;
++    let declined = made_here(&core, "declined@meoos-mail", start, &[]).await;
+     let hidden = from_server(
+         &core,
+         1,
+@@ -684,7 +684,7 @@ async fn each_occurrence_of_a_repeating_event_has_its_reminder() {
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + HOUR;
+-    let id = made_here(&core, "daily@flectar-mail", start, &[]).await;
++    let id = made_here(&core, "daily@meoos-mail", start, &[]).await;
+     edit(
+         &core,
+         format!("UPDATE calendar_events SET rrule = 'FREQ=DAILY;COUNT=3' WHERE id = {id}"),
+@@ -732,7 +732,7 @@ async fn all_day_events_remind_only_by_their_alarms_from_midnight_here() {
+         date.succ_opt().unwrap().format("%Y%m%d"),
+     );
+     let id = from_server(&core, 1, "/cal/holiday.ics", raw).await;
+-    let made = made_here(&core, "day@flectar-mail", stored, &[]).await;
++    let made = made_here(&core, "day@meoos-mail", stored, &[]).await;
+     edit(
+         &core,
+         format!(
+@@ -758,7 +758,7 @@ async fn reminders_turned_off_are_given_up_unseen() {
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + 10 * MINUTE;
+-    made_here(&core, "a@flectar-mail", start, &[]).await;
++    made_here(&core, "a@meoos-mail", start, &[]).await;
+     let mut settings = core.get_settings().await.unwrap();
+     settings.event_reminders = false;
+     core.set_settings(settings.clone()).await.unwrap();
+@@ -779,7 +779,7 @@ async fn reminders_turned_off_are_given_up_unseen() {
+ async fn turning_reminders_off_takes_them_down() {
+     let (_tmp, core) = core().await;
+     let now = now();
+-    made_here(&core, "a@flectar-mail", now + 10 * MINUTE, &[]).await;
++    made_here(&core, "a@meoos-mail", now + 10 * MINUTE, &[]).await;
+     shown_at(&core, now).await;
+     assert!(core.stale_reminders().await.unwrap().is_empty());
+     let mut settings = core.get_settings().await.unwrap();
+@@ -794,7 +794,7 @@ async fn what_the_system_refuses_is_tried_again_or_given_up() {
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + 10 * MINUTE;
+-    let id = made_here(&core, "a@flectar-mail", start, &[]).await;
++    let id = made_here(&core, "a@meoos-mail", start, &[]).await;
+     let (shown, next) = answered_at(&core, now, ReminderOutcome::Retry("busy".into())).await;
+     assert_eq!(keys(&shown), [(id, 0)]);
+     assert_eq!(next, Some(now + RETRY_MS));
+@@ -832,7 +832,7 @@ fn times(ahead: &[ReminderAhead]) -> Vec<(i64, i64, i64)> {
+ async fn the_reminders_ahead_are_the_alarms_yet_to_go_off() {
+     let (_tmp, core) = core().await;
+     let now = now();
+-    let made = made_here(&core, "a@flectar-mail", now + 2 * HOUR, &[]).await;
++    let made = made_here(&core, "a@meoos-mail", now + 2 * HOUR, &[]).await;
+     let start = now + 3 * HOUR;
+     let alarmed = from_server(
+         &core,
+@@ -849,7 +849,7 @@ async fn the_reminders_ahead_are_the_alarms_yet_to_go_off() {
+     )
+     .await;
+     // Due in a moment: the app, running as it hands them, shows it itself.
+-    made_here(&core, "soon@flectar-mail", now + 15 * MINUTE + 2_000, &[]).await;
++    made_here(&core, "soon@meoos-mail", now + 15 * MINUTE + 2_000, &[]).await;
+ 
+     let ahead = core.reminders_ahead_at(now, 10).await.unwrap();
+     assert_eq!(
+@@ -879,8 +879,8 @@ async fn a_reminder_handed_to_the_system_shows_from_it_alone() {
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + 10 * MINUTE;
+-    let handed = made_here(&core, "handed@flectar-mail", start, &[]).await;
+-    let kept = made_here(&core, "kept@flectar-mail", start, &[]).await;
++    let handed = made_here(&core, "handed@meoos-mail", start, &[]).await;
++    let kept = made_here(&core, "kept@meoos-mail", start, &[]).await;
+     // Handed while their alarms were still to go off, and the system took
+     // one of the two.
+     let before = now - 10 * MINUTE;
+@@ -914,7 +914,7 @@ async fn a_reminder_taken_back_from_the_system_shows_from_the_app() {
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + HOUR;
+-    let id = made_here(&core, "a@flectar-mail", start, &[]).await;
++    let id = made_here(&core, "a@meoos-mail", start, &[]).await;
+     let ahead = core.reminders_ahead_at(now, 10).await.unwrap();
+     core.reminders_handed_at(now, &ahead).await.unwrap();
+     // The event moved, and the system was handed its new time only.
+@@ -952,7 +952,7 @@ async fn a_snoozed_reminder_comes_back_from_the_system() {
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + 10 * MINUTE;
+-    let id = made_here(&core, "a@flectar-mail", start, &[]).await;
++    let id = made_here(&core, "a@meoos-mail", start, &[]).await;
+     assert_eq!(keys(&shown_at(&core, now).await.0), [(id, 0)]);
+     core.snooze_reminder(id, 0).await.unwrap();
+     let ahead = core.reminders_ahead_at(now, 10).await.unwrap();
+@@ -978,8 +978,8 @@ async fn a_reminder_the_system_showed_is_answered_before_the_app_looks() {
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + 10 * MINUTE;
+-    let snoozed = made_here(&core, "snoozed@flectar-mail", start, &[]).await;
+-    let dismissed = made_here(&core, "dismissed@flectar-mail", start, &[]).await;
++    let snoozed = made_here(&core, "snoozed@meoos-mail", start, &[]).await;
++    let dismissed = made_here(&core, "dismissed@meoos-mail", start, &[]).await;
+     // Handed while their alarms were still to go off. The system showed
+     // both by itself, and each was answered there before the app looked.
+     let before = now - 10 * MINUTE;
+@@ -1011,8 +1011,8 @@ async fn a_reminder_the_system_did_not_show_shows_from_the_app() {
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + 10 * MINUTE;
+-    let dropped = made_here(&core, "dropped@flectar-mail", start, &[]).await;
+-    let showed = made_here(&core, "showed@flectar-mail", start, &[]).await;
++    let dropped = made_here(&core, "dropped@meoos-mail", start, &[]).await;
++    let showed = made_here(&core, "showed@meoos-mail", start, &[]).await;
+     // Both handed while their alarms were still to go off. The system
+     // showed one and dropped the other, as Windows drops one whose time
+     // passed while the computer was off.
+@@ -1056,8 +1056,8 @@ async fn a_reminder_the_system_did_not_show_shows_from_the_app() {
+ async fn a_reminder_opened_from_the_system_does_not_show_again() {
+     let (_tmp, core) = core().await;
+     let now = now();
+-    let opened = made_here(&core, "opened@flectar-mail", now + 10 * MINUTE, &[]).await;
+-    let other = made_here(&core, "other@flectar-mail", now + 10 * MINUTE, &[]).await;
++    let opened = made_here(&core, "opened@meoos-mail", now + 10 * MINUTE, &[]).await;
++    let other = made_here(&core, "other@meoos-mail", now + 10 * MINUTE, &[]).await;
+     // Both handed while their alarms were still to go off and shown by
+     // the system. One was clicked, which took it away and opened its event
+     // before the app looked, and the system says it didn't show that one.
+@@ -1066,7 +1066,7 @@ async fn a_reminder_opened_from_the_system_does_not_show_again() {
+     core.reminders_handed_at(before, &ahead).await.unwrap();
+     core.reminder_opened(opened, 0).await.unwrap();
+     // One not due isn't kept.
+-    let later = made_here(&core, "later@flectar-mail", now + DAY_MS, &[]).await;
++    let later = made_here(&core, "later@meoos-mail", now + DAY_MS, &[]).await;
+     core.reminder_opened(later, 0).await.unwrap();
+ 
+     let asked = Mutex::new(Vec::new());
+@@ -1102,7 +1102,7 @@ async fn a_reminder_opened_from_the_system_does_not_show_again() {
+ async fn a_reminder_answered_while_the_system_is_asked_stays_answered() {
+     let (_tmp, core) = core().await;
+     let now = now();
+-    let id = made_here(&core, "answered@flectar-mail", now + 10 * MINUTE, &[]).await;
++    let id = made_here(&core, "answered@meoos-mail", now + 10 * MINUTE, &[]).await;
+     // Handed while its alarm was still to go off, and answered from the
+     // system's notification while the app asks whether the system showed
+     // it, which the notification center then no longer holds.
+@@ -1137,7 +1137,7 @@ async fn a_reminder_answered_while_the_system_is_asked_stays_answered() {
+ async fn a_reminder_answered_as_it_shows_stays_answered() {
+     let (_tmp, core) = core().await;
+     let now = now();
+-    let id = made_here(&core, "a@flectar-mail", now + 10 * MINUTE, &[]).await;
++    let id = made_here(&core, "a@meoos-mail", now + 10 * MINUTE, &[]).await;
+     assert_eq!(keys(&shown_at(&core, now).await.0), [(id, 0)]);
+     core.snooze_reminder(id, 0).await.unwrap();
+     // Back once the snooze is over, and snoozed again as it shows, before
+@@ -1310,13 +1310,13 @@ async fn an_event_made_here_has_the_default_reminders_until_it_is_on_a_server()
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + 3 * HOUR;
+-    let id = made_here(&core, "a@flectar-mail", start, &[]).await;
++    let id = made_here(&core, "a@meoos-mail", start, &[]).await;
+     let choice = core.event_reminder_choice(id, None).await.unwrap();
+     assert_eq!((choice.minutes, choice.defaults), (vec![15], true));
+ 
+     // On a server, it reminds as the copy there says: it went up with the
+     // defaults, and nothing reminds when they were taken away elsewhere.
+-    let raw = server_event("a@flectar-mail", start, "");
++    let raw = server_event("a@meoos-mail", start, "");
+     edit(
+         &core,
+         format!(
+@@ -1335,7 +1335,7 @@ async fn choosing_for_an_event_on_no_server_keeps_it_here() {
+     let (_tmp, core) = core().await;
+     let now = now();
+     let start = now + 3 * HOUR;
+-    let id = made_here(&core, "a@flectar-mail", start, &[]).await;
++    let id = made_here(&core, "a@meoos-mail", start, &[]).await;
+     let chosen = core
+         .choose_event_reminders(id, None, Vec::new())
+         .await
+@@ -1585,7 +1585,7 @@ async fn only_calendar_servers_that_keep_it_are_told() {
+     )
+     .await;
+     let read_only = from_server(&core, 4, "/b/b.ics", server_event("b@test", start, alarm)).await;
+-    let here = made_here(&core, "c@flectar-mail", start, &[]).await;
++    let here = made_here(&core, "c@meoos-mail", start, &[]).await;
+     let outlook_event = IcsEvent {
+         uid: "d@test".into(),
+         summary: Some("Sync".into()),
+diff --git a/crates/flectar-mail-core/src/exchange/autodiscover/tests.rs b/crates/flectar-mail-core/src/exchange/autodiscover/tests.rs
+index 3af4d7b..88d085c 100644
+--- a/crates/flectar-mail-core/src/exchange/autodiscover/tests.rs
++++ b/crates/flectar-mail-core/src/exchange/autodiscover/tests.rs
+@@ -103,7 +103,7 @@ impl Transport for Script {
+ 
+ fn unsupported(url: &Url) -> CoreError {
+     CoreError::Exchange(format!(
+-        "{} asks for a way of signing in Flectar Mail doesn't support (Bearer)",
++        "{} asks for a way of signing in Mail doesn't support (Bearer)",
+         url.host_str().unwrap()
+     ))
+ }
+diff --git a/crates/flectar-mail-core/src/exchange/device.rs b/crates/flectar-mail-core/src/exchange/device.rs
+index c742850..6a05cc8 100644
+--- a/crates/flectar-mail-core/src/exchange/device.rs
++++ b/crates/flectar-mail-core/src/exchange/device.rs
+@@ -348,7 +348,7 @@ impl Client {
+             ))
+         } else {
+             CoreError::Exchange(format!(
+-                "{host} couldn't prove it's the server your organization's domain knows, so Flectar Mail didn't connect"
++                "{host} couldn't prove it's the server your organization's domain knows, so Mail didn't connect"
+             ))
+         }
+     }
+diff --git a/crates/flectar-mail-core/src/exchange/device_tests.rs b/crates/flectar-mail-core/src/exchange/device_tests.rs
+index 4a16d9c..e52392b 100644
+--- a/crates/flectar-mail-core/src/exchange/device_tests.rs
++++ b/crates/flectar-mail-core/src/exchange/device_tests.rs
+@@ -228,7 +228,7 @@ async fn refuses_an_answer_whose_last_token_doesnt_prove_the_server() {
+     assert_eq!(
+         message,
+         "localhost couldn't prove it's the server your organization's domain knows, \
+-         so Flectar Mail didn't connect"
++         so Mail didn't connect"
+     );
+     // A request that mustn't run twice may have run.
+     let nothing = || -> crate::smtp::BeforeEnd { Box::pin(async { Ok(()) }) };
+diff --git a/crates/flectar-mail-core/src/exchange/mod.rs b/crates/flectar-mail-core/src/exchange/mod.rs
+index 453e1ed..bbb21e0 100644
+--- a/crates/flectar-mail-core/src/exchange/mod.rs
++++ b/crates/flectar-mail-core/src/exchange/mod.rs
+@@ -822,7 +822,7 @@ impl Client {
+             .and_then(|message| ntlm::Challenge::parse(&message))
+             .map_err(|error| {
+                 CoreError::Exchange(format!(
+-                    "{} sent an NTLM challenge Flectar Mail can't answer: {}",
++                    "{} sent an NTLM challenge Mail can't answer: {}",
+                     self.server.authority, error.0
+                 ))
+             })?;
+@@ -1038,7 +1038,7 @@ impl Client {
+                     .and_then(|location| location.to_str().ok())
+                     .unwrap_or("another address");
+                 CoreError::Exchange(format!(
+-                    "{authority} sent the request on to {location} ({status}), which Flectar Mail doesn't follow. Check the server address"
++                    "{authority} sent the request on to {location} ({status}), which Mail doesn't follow. Check the server address"
+                 ))
+             }
+             status => CoreError::Exchange(format!("{authority} answered {status}")),
+@@ -1130,7 +1130,7 @@ impl Client {
+             ));
+         }
+         CoreError::Exchange(format!(
+-            "{authority} asks for a way of signing in Flectar Mail doesn't support ({})",
++            "{authority} asks for a way of signing in Mail doesn't support ({})",
+             auth::names(offered)
+         ))
+     }
+diff --git a/crates/flectar-mail-core/src/exchange/oauth.rs b/crates/flectar-mail-core/src/exchange/oauth.rs
+index 304c3e3..e77d61d 100644
+--- a/crates/flectar-mail-core/src/exchange/oauth.rs
++++ b/crates/flectar-mail-core/src/exchange/oauth.rs
+@@ -31,9 +31,9 @@ use std::sync::{Mutex, PoisonError};
+ use std::time::Duration;
+ use url::Url;
+ 
+-/// Flectar Mail's client identifier at AD FS, as the organization's
++/// Mail's own client identifier at AD FS (not Flectar's), as the organization's
+ /// administrator registers it, a native client application.
+-pub const CLIENT_ID: &str = "fa62b17e-b98d-4785-ad25-f26d8ed11119";
++pub const CLIENT_ID: &str = "610d0683-c1b4-48d0-b77b-00b8943ac83c";
+ 
+ /// The ports of the redirect addresses registered with [`CLIENT_ID`],
+ /// `http://127.0.0.1:23614/` and `http://127.0.0.1:29341/`, the second for
+@@ -187,7 +187,7 @@ fn granted(body: &str) -> Result<Granted> {
+         token_response_error(
+             body,
+             "the organization's sign-in server turned down the sign-in",
+-            "the organization's sign-in server answered in a way Flectar Mail can't read",
++            "the organization's sign-in server answered in a way Mail can't read",
+         )
+     })?;
+     validate_token_fields(
+@@ -197,7 +197,7 @@ fn granted(body: &str) -> Result<Granted> {
+     )?;
+     let refresh_token = answer.refresh_token.ok_or_else(|| {
+         CoreError::Auth(
+-            "the organization's sign-in server didn't let Flectar Mail stay signed in. Its administrator can allow it".into(),
++            "the organization's sign-in server didn't let Mail stay signed in. Its administrator can allow it".into(),
+         )
+     })?;
+     Ok(Granted {
+@@ -229,7 +229,7 @@ fn adfs_authority(page: &str, server: &str) -> Result<Url> {
+     // Flectar Mail can't send yet.
+     if !url.path().to_ascii_lowercase().starts_with("/adfs/") {
+         return Err(CoreError::Exchange(format!(
+-            "{server} signs in at {}, which Flectar Mail can't use for Exchange Server yet. Sign in with a password",
++            "{server} signs in at {}, which Mail can't use for Exchange Server yet. Sign in with a password",
+             url.host_str().unwrap_or_default()
+         )));
+     }
+diff --git a/crates/flectar-mail-core/src/exchange/tests.rs b/crates/flectar-mail-core/src/exchange/tests.rs
+index ff3f75a..c8b4245 100644
+--- a/crates/flectar-mail-core/src/exchange/tests.rs
++++ b/crates/flectar-mail-core/src/exchange/tests.rs
+@@ -76,7 +76,7 @@ async fn signs_in_with_ntlm_once_per_connection() {
+                 .user_agent
+                 .as_deref()
+                 .unwrap()
+-                .starts_with("Flectar-Mail/")
++                .starts_with("MeoOS-Mail/")
+         );
+         assert_eq!(request.basic, None);
+     }
+diff --git a/crates/flectar-mail-core/src/googlecal.rs b/crates/flectar-mail-core/src/googlecal.rs
+index f366f2e..158f0d5 100644
+--- a/crates/flectar-mail-core/src/googlecal.rs
++++ b/crates/flectar-mail-core/src/googlecal.rs
+@@ -21,7 +21,7 @@ const MAX_PAGE_TOKEN_BYTES: usize = 16 * 1024;
+ fn calendar_http_client(owner: Owner) -> Result<reqwest::Client> {
+     static HTTP: SharedClient = SharedClient::new(|builder| {
+         builder
+-            .user_agent("flectar-mail-google-calendar/0.1")
++            .user_agent("meoos-mail-google-calendar/0.1")
+             .connect_timeout(std::time::Duration::from_secs(10))
+             .timeout(std::time::Duration::from_secs(30))
+             .redirect(reqwest::redirect::Policy::none())
+diff --git a/crates/flectar-mail-core/src/graph.rs b/crates/flectar-mail-core/src/graph.rs
+index 4f60885..498bed8 100644
+--- a/crates/flectar-mail-core/src/graph.rs
++++ b/crates/flectar-mail-core/src/graph.rs
+@@ -15,7 +15,7 @@ const MAX_GRAPH_CALENDARS: usize = 10_000;
+ fn graph_http_client(owner: Owner) -> Result<reqwest::Client> {
+     static HTTP: SharedClient = SharedClient::new(|builder| {
+         builder
+-            .user_agent("flectar-mail-graph/0.1")
++            .user_agent("meoos-mail-graph/0.1")
+             .connect_timeout(std::time::Duration::from_secs(10))
+             .timeout(std::time::Duration::from_secs(30))
+             .redirect(reqwest::redirect::Policy::none())
+diff --git a/crates/flectar-mail-core/src/imap/mod.rs b/crates/flectar-mail-core/src/imap/mod.rs
+index 545ee38..b740d9d 100644
+--- a/crates/flectar-mail-core/src/imap/mod.rs
++++ b/crates/flectar-mail-core/src/imap/mod.rs
+@@ -928,9 +928,9 @@ async fn identify_client(session: &mut Session) {
+ 
+     match session
+         .id([
+-            ("name", Some("Flectar Mail")),
++            ("name", Some("MeoOS Mail")),
+             ("version", Some(env!("CARGO_PKG_VERSION"))),
+-            ("vendor", Some("Flectar")),
++            ("vendor", Some("MeoOS")),
+         ])
+         .await
+     {
+diff --git a/crates/flectar-mail-core/src/jmap/sieve.rs b/crates/flectar-mail-core/src/jmap/sieve.rs
+index 0996366..88e3777 100644
+--- a/crates/flectar-mail-core/src/jmap/sieve.rs
++++ b/crates/flectar-mail-core/src/jmap/sieve.rs
+@@ -223,9 +223,9 @@ fn refused(error: jmap_client::Error) -> CoreError {
+             }
+             _ => match set.description() {
+                 Some(said) => format!(
+-                    "Your server refused Flectar Mail's script. It said \u{201c}{said}\u{201d}"
++                    "Your server refused Mail's script. It said \u{201c}{said}\u{201d}"
+                 ),
+-                None => "Your server refused Flectar Mail's script".into(),
++                None => "Your server refused Mail's script".into(),
+             },
+         }),
+         _ => map_error(error),
+diff --git a/crates/flectar-mail-core/src/jscalendar/mod.rs b/crates/flectar-mail-core/src/jscalendar/mod.rs
+index 2dc15f5..bd400ea 100644
+--- a/crates/flectar-mail-core/src/jscalendar/mod.rs
++++ b/crates/flectar-mail-core/src/jscalendar/mod.rs
+@@ -62,7 +62,7 @@ pub const VERSION: &str = "2.0";
+ /// The PRODID of the iCalendar objects this module writes, the app's own.
+ /// It says only that this module wrote the object, so it converts to no
+ /// `prodId`.
+-pub(crate) const PRODID: &str = "-//FlectarMail//FlectarMail Calendar//EN";
++pub(crate) const PRODID: &str = "-//MeoOS//Mail Calendar//EN";
+ 
+ /// The namespace of the UUIDv5 keys the mapping suggests (section 2.1.4):
+ /// 7f1e1965-ae73-4454-b088-232c90730ce2.
+diff --git a/crates/flectar-mail-core/src/lib.rs b/crates/flectar-mail-core/src/lib.rs
+index 75fa0fc..881f81f 100644
+--- a/crates/flectar-mail-core/src/lib.rs
++++ b/crates/flectar-mail-core/src/lib.rs
+@@ -5681,7 +5681,7 @@ impl Core {
+         // Leave Flectar Mail Sync first: deleting accounts, templates and
+         // settings while it runs would delete them on every device.
+         if let Err(error) = self.device_sync_leave_for_reset().await {
+-            tracing::warn!(%error, "could not turn Flectar Mail Sync off");
++            tracing::warn!(%error, "could not turn Mail Sync off");
+         }
+         // What a start over left to do is known from the settings alone,
+         // which go below: the sign-ins and the folders of the accounts it
+@@ -11819,7 +11819,7 @@ impl Core {
+             }
+         }
+ 
+-        let uid = format!("{}-{}@flectar-mail", now_ms(), crate::mime::rand_token());
++        let uid = format!("{}-{}@meoos-mail", now_ms(), crate::mime::rand_token());
+         let attendees: Vec<EventAttendee> = args
+             .attendees
+             .iter()
+@@ -14368,7 +14368,7 @@ impl Core {
+         if prompt.is_empty() {
+             return Ok(AiAutomationPlan {
+                 issues: vec![
+-                    "Describe the emails to match and what Flectar Mail should do.".into(),
++                    "Describe the emails to match and what Mail should do.".into(),
+                 ],
+                 ..AiAutomationPlan::default()
+             });
+@@ -26083,7 +26083,7 @@ mod invitation_tests {
+                     conn,
+                     1,
+                     None,
+-                    "standup@flectar-mail",
++                    "standup@meoos-mail",
+                     "Standup",
+                     None,
+                     None,
+@@ -26227,7 +26227,7 @@ mod invitation_tests {
+     #[tokio::test]
+     async fn an_answer_to_my_invitation_and_mail_in_spam() {
+         let (core, _temp, id) = invited().await;
+-        let reply = "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:mine@flectar-mail\r\nSEQUENCE:0\r\nDTSTAMP:20261101T100000Z\r\nDTSTART:20261125T090000Z\r\nSUMMARY:Planning\r\nORGANIZER:mailto:me@test.dev\r\nATTENDEE;CN=Bob;PARTSTAT=DECLINED:mailto:bob@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
++        let reply = "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:mine@meoos-mail\r\nSEQUENCE:0\r\nDTSTAMP:20261101T100000Z\r\nDTSTART:20261125T090000Z\r\nSUMMARY:Planning\r\nORGANIZER:mailto:me@test.dev\r\nATTENDEE;CN=Bob;PARTSTAT=DECLINED:mailto:bob@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+         let answered = another(&core, "bob@example.com", reply).await;
+         let shown = card(&core, answered).await;
+         assert_eq!(shown.kind, InvitationKind::Reply);
+@@ -26254,7 +26254,7 @@ mod invitation_tests {
+                     conn,
+                     1,
+                     None,
+-                    "planning@flectar-mail",
++                    "planning@meoos-mail",
+                     "Planning",
+                     Some("Room 9"),
+                     None,
+@@ -26271,7 +26271,7 @@ mod invitation_tests {
+             .await
+             .unwrap();
+         // RFC 5546 section 3.2.3 asks an answer for little beyond who answers.
+-        let reply = "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:planning@flectar-mail\r\nDTSTAMP:20261101T100000Z\r\nORGANIZER:mailto:me@test.dev\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:bob@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
++        let reply = "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:planning@meoos-mail\r\nDTSTAMP:20261101T100000Z\r\nORGANIZER:mailto:me@test.dev\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:bob@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+         let id = another(&core, "bob@example.com", reply).await;
+         let shown = card(&core, id).await;
+         assert_eq!(shown.kind, InvitationKind::Reply);
+@@ -26461,7 +26461,7 @@ mod invitation_tests {
+                     conn,
+                     1,
+                     None,
+-                    "standup@flectar-mail",
++                    "standup@meoos-mail",
+                     "Standup",
+                     None,
+                     None,
+diff --git a/crates/flectar-mail-core/src/links/nextcloud.rs b/crates/flectar-mail-core/src/links/nextcloud.rs
+index fc0fc33..de0e164 100644
+--- a/crates/flectar-mail-core/src/links/nextcloud.rs
++++ b/crates/flectar-mail-core/src/links/nextcloud.rs
+@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
+ use url::Url;
+ 
+ /// The name the server shows for the app password a sign-in creates.
+-const USER_AGENT: &str = "Flectar Mail";
++const USER_AGENT: &str = "MeoOS Mail";
+ /// How long a sign-in in the browser has, as long as the server keeps its token.
+ const LOGIN_WAIT: Duration = Duration::from_secs(20 * 60);
+ const POLL_EVERY: Duration = Duration::from_secs(2);
+@@ -375,7 +375,7 @@ impl Client {
+     async fn upload_in_chunks(&self, local: &Path, size: u64, target: &Url) -> Result<()> {
+         use tokio::io::AsyncReadExt;
+         let mut uploads = self.url("remote.php/dav/uploads/")?;
+-        let id = format!("flectar-{}", super::random_token(16));
++        let id = format!("meoos-{}", super::random_token(16));
+         uploads
+             .path_segments_mut()
+             .map_err(|_| err("The server's address isn't valid."))?
+diff --git a/crates/flectar-mail-core/src/links/tests.rs b/crates/flectar-mail-core/src/links/tests.rs
+index 3edac4d..669e0c3 100644
+--- a/crates/flectar-mail-core/src/links/tests.rs
++++ b/crates/flectar-mail-core/src/links/tests.rs
+@@ -472,7 +472,7 @@ async fn a_large_file_goes_up_in_pieces_where_the_server_takes_them() {
+         .unwrap();
+     assert_eq!(link.size, size as u64);
+     let requests = requests.await.unwrap();
+-    assert!(request_line(&requests[6]).starts_with("MKCOL /remote.php/dav/uploads/ana/flectar-"));
++    assert!(request_line(&requests[6]).starts_with("MKCOL /remote.php/dav/uploads/ana/meoos-"));
+     let destination =
+         format!("destination: {url}remote.php/dav/files/ana/Mail%20attachments/").to_lowercase();
+     for (index, (number, length)) in [(1, 10 * 1024 * 1024), (2, 10 * 1024 * 1024), (3, 5)]
+@@ -495,7 +495,7 @@ async fn a_large_file_goes_up_in_pieces_where_the_server_takes_them() {
+             assert!(request.ends_with(&format!("<{length} bytes>")));
+         }
+     }
+-    assert!(request_line(&requests[10]).starts_with("MOVE /remote.php/dav/uploads/ana/flectar-"));
++    assert!(request_line(&requests[10]).starts_with("MOVE /remote.php/dav/uploads/ana/meoos-"));
+     assert!(request_line(&requests[10]).ends_with("/.file HTTP/1.1"));
+ }
+ 
+diff --git a/crates/flectar-mail-core/src/mail_security.rs b/crates/flectar-mail-core/src/mail_security.rs
+index 782b831..5e0db6e 100644
+--- a/crates/flectar-mail-core/src/mail_security.rs
++++ b/crates/flectar-mail-core/src/mail_security.rs
+@@ -503,7 +503,7 @@ fn multipart(
+     first: &[u8],
+     second: &[u8],
+ ) -> Vec<u8> {
+-    let boundary = format!("flectar-{:032x}", rand::random::<u128>());
++    let boundary = format!("meoos-{:032x}", rand::random::<u128>());
+     let alg = micalg
+         .map(|s| format!("; micalg=\"{s}\""))
+         .unwrap_or_default();
+diff --git a/crates/flectar-mail-core/src/mime/mod.rs b/crates/flectar-mail-core/src/mime/mod.rs
+index a9afd04..5e632fb 100644
+--- a/crates/flectar-mail-core/src/mime/mod.rs
++++ b/crates/flectar-mail-core/src/mime/mod.rs
+@@ -29,7 +29,7 @@ pub(crate) use embedded::{message_text, planned_messages, with_messages};
+ pub(crate) use html_text::{description_is_html, html_description, html_to_text};
+ 
+ /// Retains our submission identity when a provider replaces Message-ID.
+-pub const SUBMISSION_ID_HEADER: &str = "X-Flectar-Submission-ID";
++pub const SUBMISSION_ID_HEADER: &str = "X-MeoOS-Submission-ID";
+ 
+ #[derive(Debug, Clone, Default)]
+ pub struct ParsedHeaders {
+@@ -3224,7 +3224,7 @@ mod read_receipt_tests {
+                 || raw.contains("report-type=disposition-notification")
+         );
+         assert!(raw.contains("Content-Type: message/disposition-notification"));
+-        assert!(raw.contains("Reporting-UA: example.org; Flectar Mail\r\n"));
++        assert!(raw.contains("Reporting-UA: example.org; Mail\r\n"));
+         assert!(raw.contains("Final-Recipient: rfc822; me@example.org\r\n"));
+         assert!(raw.contains("Original-Message-ID: <plan@example.com>\r\n"));
+         assert!(raw.contains("Disposition: manual-action/MDN-sent-manually; displayed\r\n"));
+@@ -5293,7 +5293,7 @@ pub fn build_read_receipt(receipt: &ReadReceipt) -> Result<(String, Vec<u8>)> {
+         && original_id.is_none_or(|id| id.is_ascii())
+         && receipt.reporting_domain.is_ascii();
+     let mut report = format!(
+-        "Reporting-UA: {}; Flectar Mail\r\nFinal-Recipient: {}; {}\r\n",
++        "Reporting-UA: {}; Mail\r\nFinal-Recipient: {}; {}\r\n",
+         receipt.reporting_domain,
+         if ascii { "rfc822" } else { "utf-8" },
+         receipt.recipient.email,
+diff --git a/crates/flectar-mail-core/src/net/proxy/mod.rs b/crates/flectar-mail-core/src/net/proxy/mod.rs
+index 5417eb1..3c690fa 100644
+--- a/crates/flectar-mail-core/src/net/proxy/mod.rs
++++ b/crates/flectar-mail-core/src/net/proxy/mod.rs
+@@ -35,7 +35,7 @@ use std::time::Duration;
+ use tokio::net::TcpStream;
+ 
+ /// What the app calls itself to proxies, as in its other HTTP requests.
+-pub(crate) const USER_AGENT: &str = concat!("Flectar-Mail/", env!("CARGO_PKG_VERSION"));
++pub(crate) const USER_AGENT: &str = concat!("MeoOS-Mail/", env!("CARGO_PKG_VERSION"));
+ 
+ /// How long a proxy may take to set up a tunnel once it's connected.
+ const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
+@@ -160,7 +160,7 @@ pub enum ProxyError {
+     /// The proxy asks for a way of signing in that isn't supported, such as
+     /// Kerberos or NTLM. `offered` names the ways, when the proxy said.
+     #[error(
+-        "the proxy {proxy} asks for a way of signing in Flectar Mail doesn't support{}",
++        "the proxy {proxy} asks for a way of signing in Mail doesn't support{}",
+         in_parentheses(.offered)
+     )]
+     UnsupportedSignIn { proxy: String, offered: String },
+@@ -356,7 +356,7 @@ pub async fn connect_http(owner: Owner, url: &url::Url) -> io::Result<TcpStream>
+     };
+     let route = http_route(owner, url).ok_or_else(|| {
+         ProxyError::Settings(
+-            "the system's proxy settings name a kind of proxy Flectar Mail can't open connections through"
++            "the system's proxy settings name a kind of proxy Mail can't open connections through"
+                 .into(),
+         )
+     })?;
+@@ -387,7 +387,7 @@ pub async fn connect_for(
+     }
+     Err(first_error.unwrap_or_else(|| {
+         ProxyError::Settings(
+-            "the system's proxy settings name a kind of proxy Flectar Mail can't use for mail"
++            "the system's proxy settings name a kind of proxy Mail can't use for mail"
+                 .into(),
+         )
+         .into()
+diff --git a/crates/flectar-mail-core/src/net/tls/dhe.rs b/crates/flectar-mail-core/src/net/tls/dhe.rs
+index e30fa7a..725002c 100644
+--- a/crates/flectar-mail-core/src/net/tls/dhe.rs
++++ b/crates/flectar-mail-core/src/net/tls/dhe.rs
+@@ -211,15 +211,15 @@ impl fmt::Display for KeyExchangeMismatch {
+             }
+             KeyExchangeFailure::DheAvailable => write!(
+                 f,
+-                "{protocol} {host}:{port} offers only older encryption (DHE key exchange), which Flectar Mail uses only for servers you allow."
++                "{protocol} {host}:{port} offers only older encryption (DHE key exchange), which Mail uses only for servers you allow."
+             ),
+             KeyExchangeFailure::DheUnchecked => write!(
+                 f,
+-                "{protocol} {host}:{port}: the server offers only older encryption, with parameters Flectar Mail can't check. Ask your provider to update its servers."
++                "{protocol} {host}:{port}: the server offers only older encryption, with parameters Mail can't check. Ask your provider to update its servers."
+             ),
+             KeyExchangeFailure::DheChanged => write!(
+                 f,
+-                "{protocol} {host}:{port}: the server's older encryption now uses parameters Flectar Mail can't check. Ask your provider to update its servers."
++                "{protocol} {host}:{port}: the server's older encryption now uses parameters Mail can't check. Ask your provider to update its servers."
+             ),
+         }
+     }
+diff --git a/crates/flectar-mail-core/src/oauth/flow.rs b/crates/flectar-mail-core/src/oauth/flow.rs
+index cf8897d..1a2be02 100644
+--- a/crates/flectar-mail-core/src/oauth/flow.rs
++++ b/crates/flectar-mail-core/src/oauth/flow.rs
+@@ -271,7 +271,7 @@ pub(crate) async fn authorize_mail(
+     if tok.refresh_token.is_none() {
+         let message = match provider {
+             Provider::Gmail => {
+-                "Google did not return an offline refresh token; revoke Flectar Mail access and reconnect"
++                "Google did not return an offline refresh token; revoke Mail access and reconnect"
+             }
+             Provider::Microsoft => {
+                 "Microsoft did not return an offline refresh token; reconnect and grant access"
+diff --git a/crates/flectar-mail-core/src/oauth/id_token.rs b/crates/flectar-mail-core/src/oauth/id_token.rs
+index d16772a..626b789 100644
+--- a/crates/flectar-mail-core/src/oauth/id_token.rs
++++ b/crates/flectar-mail-core/src/oauth/id_token.rs
+@@ -507,7 +507,7 @@ fn oidc_http_client() -> Result<reqwest::Client> {
+                 .connect_timeout(Duration::from_secs(10))
+                 .timeout(Duration::from_secs(30))
+                 .redirect(reqwest::redirect::Policy::none())
+-                .user_agent(concat!("Flectar-Mail/", env!("CARGO_PKG_VERSION")))
++                .user_agent(concat!("MeoOS-Mail/", env!("CARGO_PKG_VERSION")))
+         });
+     HTTP.get(crate::net::proxy::Owner::App).map_err(|error| {
+         CoreError::Network(format!(
+diff --git a/crates/flectar-mail-core/src/oauth/loopback.rs b/crates/flectar-mail-core/src/oauth/loopback.rs
+index 1297abe..7e6f23c 100644
+--- a/crates/flectar-mail-core/src/oauth/loopback.rs
++++ b/crates/flectar-mail-core/src/oauth/loopback.rs
+@@ -158,10 +158,10 @@ async fn handle_connection(
+     }
+     let body = if code.is_some() {
+         "<html><body style=\"font-family:sans-serif;padding:4rem;text-align:center\">\
+-         <h2>Flectar Mail is connected.</h2><p>You can close this tab.</p></body></html>"
++         <h2>Mail is connected.</h2><p>You can close this tab.</p></body></html>"
+     } else {
+         "<html><body style=\"font-family:sans-serif;padding:4rem;text-align:center\">\
+-         <h2>Sign-in failed.</h2><p>Return to Flectar Mail and try again.</p></body></html>"
++         <h2>Sign-in failed.</h2><p>Return to Mail and try again.</p></body></html>"
+     };
+     let resp = format!(
+         "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+diff --git a/crates/flectar-mail-core/src/oauth/redirect.rs b/crates/flectar-mail-core/src/oauth/redirect.rs
+index 535ec69..77932d6 100644
+--- a/crates/flectar-mail-core/src/oauth/redirect.rs
++++ b/crates/flectar-mail-core/src/oauth/redirect.rs
+@@ -244,7 +244,7 @@ impl OAuthRedirectBroker for LoopbackRedirectBroker {
+             .collect::<Vec<_>>()
+             .join(" or ");
+         Err(CoreError::Auth(format!(
+-            "the sign-in page can only come back to Flectar Mail at port {ports} of this device, and other programs are using it. Close them and try again"
++            "the sign-in page can only come back to Mail at port {ports} of this device, and other programs are using it. Close them and try again"
+         )))
+     }
+ 
+diff --git a/crates/flectar-mail-core/src/oauth/tokens.rs b/crates/flectar-mail-core/src/oauth/tokens.rs
+index f03e2a3..83f7764 100644
+--- a/crates/flectar-mail-core/src/oauth/tokens.rs
++++ b/crates/flectar-mail-core/src/oauth/tokens.rs
+@@ -938,7 +938,7 @@ pub async fn post_form(owner: Owner, url: &str, form: &[(String, String)]) -> Re
+             .connect_timeout(std::time::Duration::from_secs(15))
+             .timeout(std::time::Duration::from_secs(30))
+             .redirect(reqwest::redirect::Policy::none())
+-            .user_agent(concat!("Flectar-Mail/", env!("CARGO_PKG_VERSION")))
++            .user_agent(concat!("MeoOS-Mail/", env!("CARGO_PKG_VERSION")))
+     });
+     let http = HTTP.get(owner).map_err(|error| {
+         CoreError::Network(format!("OAuth HTTP client configuration failed: {error}"))
+diff --git a/crates/flectar-mail-core/src/queue/sent_tests.rs b/crates/flectar-mail-core/src/queue/sent_tests.rs
+index b60e023..a2c14ef 100644
+--- a/crates/flectar-mail-core/src/queue/sent_tests.rs
++++ b/crates/flectar-mail-core/src/queue/sent_tests.rs
+@@ -13,7 +13,7 @@ use tokio::{
+ 
+ const CERT: &str = include_str!("../../tests/fixtures/tls/server.pem");
+ const KEY: &str = include_str!("../../tests/fixtures/tls/server-key.pem");
+-const RAW: &[u8] = b"Message-ID: <submission@test.dev>\r\nX-Flectar-Submission-ID: submission@test.dev\r\nFrom: me@test.dev\r\nTo: alice@test.dev\r\nSubject: Status\r\n\r\nFor Alice only.\r\n";
++const RAW: &[u8] = b"Message-ID: <submission@test.dev>\r\nX-MeoOS-Submission-ID: submission@test.dev\r\nFrom: me@test.dev\r\nTo: alice@test.dev\r\nSubject: Status\r\n\r\nFor Alice only.\r\n";
+ 
+ pub(crate) async fn local_outgoing() -> (
+     tempfile::TempDir,
+@@ -148,7 +148,7 @@ impl Server {
+                         };
+                         let found = stored
+                             && marker_preserved
+-                            && command.contains("X-Flectar-Submission-ID");
++                            && command.contains("X-MeoOS-Submission-ID");
+                         if refused {
+                             format!("{tag} NO [SERVERBUG] Internal error occurred\r\n")
+                         } else {
+@@ -159,7 +159,7 @@ impl Server {
+                         }
+                     } else if command.starts_with("UID FETCH ") {
+                         assert!(command.contains("X-FLECTAR-SUBMISSION-ID"));
+-                        let header = "Message-ID: <rewritten@server>\r\nX-Flectar-Submission-ID: submission@test.dev\r\nSubject: Status\r\n\r\n";
++                        let header = "Message-ID: <rewritten@server>\r\nX-MeoOS-Submission-ID: submission@test.dev\r\nSubject: Status\r\n\r\n";
+                         format!(
+                             "* 1 FETCH (UID 99 FLAGS (\\Seen) BODY[HEADER.FIELDS (MESSAGE-ID X-FLECTAR-SUBMISSION-ID SUBJECT)] {{{}}}\r\n{header})\r\n{tag} OK fetched\r\n",
+                             header.len()
+diff --git a/crates/flectar-mail-core/src/sender_identities.rs b/crates/flectar-mail-core/src/sender_identities.rs
+index d18ce3e..d0179e3 100644
+--- a/crates/flectar-mail-core/src/sender_identities.rs
++++ b/crates/flectar-mail-core/src/sender_identities.rs
+@@ -365,7 +365,7 @@ impl Core {
+             .connect_timeout(Duration::from_secs(10))
+             .timeout(Duration::from_secs(45))
+             .redirect(reqwest::redirect::Policy::none())
+-            .user_agent(concat!("Flectar-Mail/", env!("CARGO_PKG_VERSION")))
++            .user_agent(concat!("MeoOS-Mail/", env!("CARGO_PKG_VERSION")))
+             .build()
+             .map_err(|error| CoreError::Network(error.to_string()))?;
+         for attempt in 0..2 {
+diff --git a/crates/flectar-mail-core/src/server_rules.rs b/crates/flectar-mail-core/src/server_rules.rs
+index 2adbb66..1b2c898 100644
+--- a/crates/flectar-mail-core/src/server_rules.rs
++++ b/crates/flectar-mail-core/src/server_rules.rs
+@@ -243,11 +243,11 @@ pub(crate) async fn mirror(
+         Mirrored::Ask(Question::ReplaceChanges) => ServerRulesState::Edited,
+         Mirrored::Refused(Refused::NoInclude(theirs)) => ServerRulesState::Failed(format!(
+             "Your server runs your filter script \u{201c}{theirs}\u{201d} and can't run \
+-             Flectar Mail's rules beside it"
++             Mail's rules beside it"
+         )),
+         Mirrored::Refused(Refused::TheirsReply(theirs)) => ServerRulesState::Failed(format!(
+             "Your filter script \u{201c}{theirs}\u{201d} on the server sends automatic replies \
+-             as Flectar Mail does. Turn one of them off"
++             as Mail does. Turn one of them off"
+         )),
+         Mirrored::Refused(Refused::Missing(extension)) => ServerRulesState::Failed(format!(
+             "Your server lacks the Sieve extension \u{201c}{extension}\u{201d}"
+@@ -663,7 +663,7 @@ async fn put_wanted(
+ 
+ /// The failure a provider refusing the app, right after the user allowed
+ /// it, leaves until the user tries again.
+-const REFUSED: &str = "The server didn't let Flectar Mail change this account's rules";
++const REFUSED: &str = "The server didn't let Mail change this account's rules";
+ 
+ /// Puts account `config`'s rules on its Gmail or Microsoft server, as far as
+ /// it runs them as the app does, and keeps where they run.
+diff --git a/crates/flectar-mail-core/src/server_rules/outlook.rs b/crates/flectar-mail-core/src/server_rules/outlook.rs
+index 5da3808..3d3fc27 100644
+--- a/crates/flectar-mail-core/src/server_rules/outlook.rs
++++ b/crates/flectar-mail-core/src/server_rules/outlook.rs
+@@ -31,7 +31,7 @@ use std::time::Duration;
+ const GRAPH: &str = "https://graph.microsoft.com/v1.0";
+ /// Begins the names of the app's inbox rules, which tells them from the
+ /// user's own.
+-const PREFIX: &str = "Flectar Mail: ";
++const PREFIX: &str = "MeoOS Mail: ";
+ /// What an id must not hold as it is in a URL's path.
+ const SEGMENT: &AsciiSet = &CONTROLS
+     .add(b' ')
+@@ -460,7 +460,7 @@ impl Graph {
+             .connect_timeout(Duration::from_secs(10))
+             .timeout(Duration::from_secs(30))
+             .redirect(reqwest::redirect::Policy::none())
+-            .user_agent(concat!("Flectar-Mail/", env!("CARGO_PKG_VERSION")))
++            .user_agent(concat!("MeoOS-Mail/", env!("CARGO_PKG_VERSION")))
+             .build()
+             .map_err(|error| CoreError::Network(error.to_string()))?;
+         Ok(Self {
+diff --git a/crates/flectar-mail-core/src/server_rules/outlook_tests.rs b/crates/flectar-mail-core/src/server_rules/outlook_tests.rs
+index 547f93e..edbf436 100644
+--- a/crates/flectar-mail-core/src/server_rules/outlook_tests.rs
++++ b/crates/flectar-mail-core/src/server_rules/outlook_tests.rs
+@@ -66,7 +66,7 @@ fn whole_addresses_go_to_inbox_rules() {
+         items(&planned, &folders),
+         vec![
+             json!({
+-                "displayName": "Flectar Mail: Rule 1",
++                "displayName": "MeoOS Mail: Rule 1",
+                 "isEnabled": true,
+                 "conditions": {
+                     "fromAddresses": [{ "emailAddress": { "address": "news@example.com" } }],
+@@ -75,7 +75,7 @@ fn whole_addresses_go_to_inbox_rules() {
+                 "actions": { "moveToFolder": "bills-id", "stopProcessingRules": true },
+             }),
+             json!({
+-                "displayName": "Flectar Mail: Rule 2",
++                "displayName": "MeoOS Mail: Rule 2",
+                 "isEnabled": true,
+                 "conditions": {
+                     "sentToAddresses": [{ "emailAddress": { "address": "team@example.com" } }],
+@@ -84,7 +84,7 @@ fn whole_addresses_go_to_inbox_rules() {
+             }),
+             // Each with a name of its own.
+             json!({
+-                "displayName": "Flectar Mail: Rule 2 (2)",
++                "displayName": "MeoOS Mail: Rule 2 (2)",
+                 "isEnabled": true,
+                 "conditions": {
+                     "fromAddresses": [{ "emailAddress": { "address": "boss@example.com" } }],
+@@ -201,7 +201,7 @@ fn what_inbox_rules_match_another_way_stays_in_the_app() {
+ 
+ #[test]
+ fn rule_names_stay_on_one_line_and_short() {
+-    assert_eq!(name("Bills\nand more"), "Flectar Mail: Bills and more");
++    assert_eq!(name("Bills\nand more"), "MeoOS Mail: Bills and more");
+     assert_eq!(
+         name(&"x".repeat(500)).chars().count(),
+         PREFIX.len() + MOST_NAME_CHARS
+@@ -444,12 +444,12 @@ async fn inbox_rules_follow_the_rules_after_the_users_own() {
+             .collect::<Vec<_>>(),
+         vec![
+             // After the user's own rule, third.
+-            ("Flectar Mail: News", 4, "bills-id"),
++            ("MeoOS Mail: News", 4, "bills-id"),
+             // The Inbox by the name Graph knows it by in any language.
+-            ("Flectar Mail: Receipts", 5, "receipts-id"),
+-            ("Flectar Mail: Spam", 6, "junk-id"),
++            ("MeoOS Mail: Receipts", 5, "receipts-id"),
++            ("MeoOS Mail: Spam", 6, "junk-id"),
+             // Deleted Items, though named in another language there.
+-            ("Flectar Mail: Old", 7, "deleted-id"),
++            ("MeoOS Mail: Old", 7, "deleted-id"),
+         ]
+     );
+     assert_eq!(made[1]["actions"]["markAsRead"], json!(true));
+diff --git a/crates/flectar-mail-core/src/sieve/mod.rs b/crates/flectar-mail-core/src/sieve/mod.rs
+index f425acd..361bcb3 100644
+--- a/crates/flectar-mail-core/src/sieve/mod.rs
++++ b/crates/flectar-mail-core/src/sieve/mod.rs
+@@ -437,7 +437,7 @@ fn refused_script(error: Error) -> CoreError {
+             CoreError::Other(if quota {
+                 "Your server has no room for another filter script".into()
+             } else {
+-                format!("Your server refused Flectar Mail's script. It said \u{201c}{text}\u{201d}")
++                format!("Your server refused Mail's script. It said \u{201c}{text}\u{201d}")
+             })
+         }
+         error => core_error(error),
+diff --git a/crates/flectar-mail-core/src/sieve/mod_tests.rs b/crates/flectar-mail-core/src/sieve/mod_tests.rs
+index 72c78a8..c890d7e 100644
+--- a/crates/flectar-mail-core/src/sieve/mod_tests.rs
++++ b/crates/flectar-mail-core/src/sieve/mod_tests.rs
+@@ -67,7 +67,7 @@ async fn replies_go_in_the_apps_script_when_nothing_runs() {
+     );
+     assert_eq!(
+         keeper.changes(),
+-        ["PUTSCRIPT \"flectar-mail\"", "SETACTIVE \"flectar-mail\""]
++        ["PUTSCRIPT \"meoos-mail\"", "SETACTIVE \"meoos-mail\""]
+     );
+     assert_eq!(keeper.active().as_deref(), Some(script::NAME));
+     let ours = keeper.script(script::NAME).unwrap();
+@@ -92,7 +92,7 @@ async fn replies_go_in_the_apps_script_when_nothing_runs() {
+ async fn turning_off_with_nothing_running_activates_nothing() {
+     let keeper = Keeper::start(EVERYTHING).await;
+     save_to(&keeper, &off(), None).await.unwrap();
+-    assert_eq!(keeper.changes(), ["PUTSCRIPT \"flectar-mail\""]);
++    assert_eq!(keeper.changes(), ["PUTSCRIPT \"meoos-mail\""]);
+     assert_eq!(keeper.active(), None);
+     assert_eq!(read_from(&keeper).await, Some(off()));
+ }
+@@ -206,7 +206,7 @@ async fn a_script_that_runs_the_apps_stays_active() {
+     let keeper = Keeper::start(EVERYTHING).await;
+     keeper.put(
+         "main",
+-        "require \"include\";\r\ninclude :personal \"flectar-mail\";\r\ninclude :personal \"filters\";\r\n",
++        "require \"include\";\r\ninclude :personal \"meoos-mail\";\r\ninclude :personal \"filters\";\r\n",
+         true,
+     );
+     keeper.put("filters", FILTERS, false);
+@@ -214,7 +214,7 @@ async fn a_script_that_runs_the_apps_stays_active() {
+         save_to(&keeper, &away(), None).await.unwrap(),
+         AutoReplySaved::Done(away())
+     );
+-    assert_eq!(keeper.changes(), ["PUTSCRIPT \"flectar-mail\""]);
++    assert_eq!(keeper.changes(), ["PUTSCRIPT \"meoos-mail\""]);
+     assert_eq!(keeper.active().as_deref(), Some("main"));
+     assert!(!keeper.script(script::NAME).unwrap().contains("include"));
+     assert_eq!(read_from(&keeper).await, Some(away()));
+diff --git a/crates/flectar-mail-core/src/sieve/script.rs b/crates/flectar-mail-core/src/sieve/script.rs
+index 1023673..b8c1b49 100644
+--- a/crates/flectar-mail-core/src/sieve/script.rs
++++ b/crates/flectar-mail-core/src/sieve/script.rs
+@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
+ use sha2::{Digest, Sha256};
+ 
+ /// The app's own script.
+-pub(crate) const NAME: &str = "flectar-mail";
+-const HEADER: &str = "# Generated by Flectar Mail. Changes made here are replaced.";
++pub(crate) const NAME: &str = "meoos-mail";
++const HEADER: &str = "# Generated by Mail. Changes made here are replaced.";
+ const CHECK: &str = "# Check: ";
+ const DATA: &str = "# Data: ";
+ /// The script format, in the check line.
+diff --git a/crates/flectar-mail-core/src/smtp/mod.rs b/crates/flectar-mail-core/src/smtp/mod.rs
+index bea2f9e..5d5050d 100644
+--- a/crates/flectar-mail-core/src/smtp/mod.rs
++++ b/crates/flectar-mail-core/src/smtp/mod.rs
+@@ -36,7 +36,7 @@ use tokio::time::{Instant, Sleep};
+ /// The name the client gives in EHLO. The server records it in the Received
+ /// field every recipient sees (RFC 5321 section 4.4), so it is never the
+ /// device's own name.
+-const EHLO_DOMAIN: &str = "flectar.local";
++const EHLO_DOMAIN: &str = "meoos.local";
+ 
+ const SMTP_TIMEOUT: Duration = Duration::from_secs(30);
+ /// A connection that moves no bytes for this long has stalled.
+diff --git a/crates/flectar-mail-core/src/smtp/tests.rs b/crates/flectar-mail-core/src/smtp/tests.rs
+index 6806b0d..ae0090b 100644
+--- a/crates/flectar-mail-core/src/smtp/tests.rs
++++ b/crates/flectar-mail-core/src/smtp/tests.rs
+@@ -364,7 +364,7 @@ async fn ehlo_never_names_the_device() {
+     .await;
+     // The server writes the name into the Received field every recipient
+     // sees.
+-    assert_eq!(ehlo.recv().await.unwrap(), "EHLO flectar.local\r\n");
++    assert_eq!(ehlo.recv().await.unwrap(), "EHLO meoos.local\r\n");
+ }
+ 
+ /// A note for the end of a message, which records that it ran, after
+diff --git a/crates/flectar-mail-core/src/sync/engine.rs b/crates/flectar-mail-core/src/sync/engine.rs
+index f647cfd..2ebc0e2 100644
+--- a/crates/flectar-mail-core/src/sync/engine.rs
++++ b/crates/flectar-mail-core/src/sync/engine.rs
+@@ -6671,7 +6671,7 @@ mod sent_identity_tests {
+ 
+     #[tokio::test]
+     async fn sent_sync_uses_submission_identity_and_never_subject_time() {
+-        for marker in ["", "X-Flectar-Submission-ID: submission@test.dev\r\n"] {
++        for marker in ["", "X-MeoOS-Submission-ID: submission@test.dev\r\n"] {
+             let (_temp, core, config, action) = local_outgoing().await;
+             let folder = core
+                 .db
+@@ -6738,7 +6738,7 @@ mod sent_identity_tests {
+             .unwrap();
+         let header = FetchedHeader {
+             uid: 99, flags: Default::default(), internal_date_ms: None, size: None,
+-            header_bytes: b"Message-ID: <rewritten@server>\r\nX-Flectar-Submission-ID: submission@test.dev\r\nSubject: Status\r\n\r\n".to_vec(),
++            header_bytes: b"Message-ID: <rewritten@server>\r\nX-MeoOS-Submission-ID: submission@test.dev\r\nSubject: Status\r\n\r\n".to_vec(),
+             has_attachments: false, mime_plan: None,
+         };
+         store_headers(
+diff --git a/crates/flectar-mail-core/src/sync/exchange.rs b/crates/flectar-mail-core/src/sync/exchange.rs
+index e133296..cdf06f3 100644
+--- a/crates/flectar-mail-core/src/sync/exchange.rs
++++ b/crates/flectar-mail-core/src/sync/exchange.rs
+@@ -2008,7 +2008,7 @@ async fn body_actor(ctx: SyncCtx, config: AccountConfig, mut rx: mpsc::Receiver<
+             // the app knows (see `search_server`).
+             PriorityFetchCmd::Search { complete, .. } => {
+                 let _ = complete.send(Err(
+-                    "Flectar Mail doesn't search Exchange servers yet".into()
++                    "Mail doesn't search Exchange servers yet".into()
+                 ));
+             }
+         }
+diff --git a/crates/flectar-mail-core/src/sync/gmail.rs b/crates/flectar-mail-core/src/sync/gmail.rs
+index 9a13f01..f06d664 100644
+--- a/crates/flectar-mail-core/src/sync/gmail.rs
++++ b/crates/flectar-mail-core/src/sync/gmail.rs
+@@ -215,7 +215,7 @@ impl GmailApi {
+             // decompression.
+             .gzip(true)
+             .user_agent(concat!(
+-                "Flectar-Mail/",
++                "MeoOS-Mail/",
+                 env!("CARGO_PKG_VERSION"),
+                 " (gzip)"
+             ))
+@@ -551,7 +551,7 @@ impl GmailApi {
+         if ids.is_empty() {
+             return Ok(Vec::new());
+         }
+-        let boundary = format!("flectar_{:016x}_{}", rand::random::<u64>(), now_ms());
++        let boundary = format!("meoos_{:016x}_{}", rand::random::<u64>(), now_ms());
+         let body = build_batch_body(ids, &boundary, &self.metadata_headers());
+         // Each request in a batch counts on its own.
+         let units = cost::MESSAGES_GET.saturating_mul(u32::try_from(ids.len()).unwrap_or(u32::MAX));
+@@ -1363,7 +1363,7 @@ fn build_batch_body(ids: &[String], boundary: &str, headers: &[String]) -> Strin
+     for (index, id) in ids.iter().enumerate() {
+         output.push_str("--");
+         output.push_str(boundary);
+-        output.push_str("\r\nContent-Type: application/http\r\nContent-ID: <flectar-");
++        output.push_str("\r\nContent-Type: application/http\r\nContent-ID: <meoos-");
+         output.push_str(&index.to_string());
+         output.push_str(">\r\n\r\nGET /gmail/v1/users/me/messages/");
+         output.push_str(&urlencode(id));
+@@ -2142,7 +2142,7 @@ impl GmailApi {
+         raw: &[u8],
+         units: u32,
+     ) -> Result<Value> {
+-        let boundary = format!("flectar-{:032x}", rand::random::<u128>());
++        let boundary = format!("meoos-{:032x}", rand::random::<u128>());
+         let mut body = Vec::with_capacity(raw.len() + 512);
+         body.extend_from_slice(
+             format!(
+@@ -7589,7 +7589,7 @@ mod tests {
+         let body = build_batch_body(&["a/b".into(), "two".into()], "boundary", &headers);
+         assert!(body.contains("messages/a%2Fb?format=metadata"));
+         assert!(body.contains("metadataHeaders=List-Unsubscribe-Post"));
+-        assert!(body.contains("Content-ID: <flectar-1>"));
++        assert!(body.contains("Content-ID: <meoos-1>"));
+         assert!(body.ends_with("--boundary--\r\n"));
+     }
+ 
+diff --git a/crates/flectar-mail-core/src/translate/service.rs b/crates/flectar-mail-core/src/translate/service.rs
+index 841333b..ead3b09 100644
+--- a/crates/flectar-mail-core/src/translate/service.rs
++++ b/crates/flectar-mail-core/src/translate/service.rs
+@@ -215,7 +215,7 @@ fn client() -> Result<reqwest::Client, TranslationError> {
+             builder
+                 .connect_timeout(Duration::from_secs(15))
+                 .redirect(reqwest::redirect::Policy::none())
+-                .user_agent(concat!("Flectar-Mail/", env!("CARGO_PKG_VERSION")))
++                .user_agent(concat!("MeoOS-Mail/", env!("CARGO_PKG_VERSION")))
+         });
+     CLIENT
+         .get(crate::net::proxy::Owner::App)
+diff --git a/crates/flectar-mail-core/src/unsubscribe.rs b/crates/flectar-mail-core/src/unsubscribe.rs
+index ef85fac..2dfeec0 100644
+--- a/crates/flectar-mail-core/src/unsubscribe.rs
++++ b/crates/flectar-mail-core/src/unsubscribe.rs
+@@ -83,8 +83,8 @@ fn parse_mailto(uri: &str) -> Option<UnsubscribePlan> {
+ 
+ /// The form field the POST carries, as multipart/form-data: RFC 8058 section
+ /// 3.2 says it SHOULD be sent that way, and MAY be urlencoded.
+-const ONE_CLICK_BOUNDARY: &str = "flectar-one-click";
+-const ONE_CLICK_FORM: &str = "--flectar-one-click\r\nContent-Disposition: form-data; name=\"List-Unsubscribe\"\r\n\r\nOne-Click\r\n--flectar-one-click--\r\n";
++const ONE_CLICK_BOUNDARY: &str = "meoos-one-click";
++const ONE_CLICK_FORM: &str = "--meoos-one-click\r\nContent-Disposition: form-data; name=\"List-Unsubscribe\"\r\n\r\nOne-Click\r\n--meoos-one-click--\r\n";
+ 
+ /// Perform the RFC 8058 one-click POST. Success is a 2xx only: no redirects
+ /// are followed (the endpoint must not require them) and no cookies are sent.
+@@ -94,7 +94,7 @@ pub async fn post_one_click(url: &str) -> Result<()> {
+         .redirect(reqwest::redirect::Policy::none())
+         .connect_timeout(Duration::from_secs(8))
+         .timeout(Duration::from_secs(20))
+-        .user_agent(concat!("flectar-mail/", env!("CARGO_PKG_VERSION")));
++        .user_agent(concat!("meoos-mail/", env!("CARGO_PKG_VERSION")));
+     match crate::net::proxy::http_proxy(crate::net::proxy::Owner::App, &url) {
+         // The proxy looks the name up. Looking it up here as well would send
+         // the lookup past the proxy, so only an address in the URL is checked.
+diff --git a/crates/flectar-mail-core/tests/mail_connections.rs b/crates/flectar-mail-core/tests/mail_connections.rs
+index 0608c83..272048d 100644
+--- a/crates/flectar-mail-core/tests/mail_connections.rs
++++ b/crates/flectar-mail-core/tests/mail_connections.rs
+@@ -78,9 +78,9 @@ where
+ {
+     let command = line(stream).await;
+     assert!(command.contains(" ID ("), "unexpected command: {command:?}");
+-    assert!(command.contains(r#""name" "Flectar Mail""#));
++    assert!(command.contains(r#""name" "MeoOS Mail""#));
+     assert!(command.contains(&format!(r#""version" "{}""#, env!("CARGO_PKG_VERSION"))));
+-    assert!(command.contains(r#""vendor" "Flectar""#));
++    assert!(command.contains(r#""vendor" "MeoOS""#));
+     let tag = command.split_whitespace().next().unwrap();
+     stream
+         .write_all(format!("* ID NIL\r\n{tag} OK identified\r\n").as_bytes())
+@@ -1645,7 +1645,7 @@ async fn smtp_sent_policy(provider: Provider, policy: SentCopyPolicy, expected_a
+         .unwrap()
+         .unwrap();
+     assert!(message.contains("Subject: Independent SMTP dispatch"));
+-    assert!(message.contains("X-Flectar-Submission-ID:"));
++    assert!(message.contains("X-MeoOS-Submission-ID:"));
+     assert!(message.contains("The IMAP actor is intentionally offline."));
+ 
+     core.db

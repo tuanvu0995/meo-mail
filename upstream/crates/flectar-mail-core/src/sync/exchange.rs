@@ -2008,7 +2008,7 @@ async fn body_actor(ctx: SyncCtx, config: AccountConfig, mut rx: mpsc::Receiver<
             // the app knows (see `search_server`).
             PriorityFetchCmd::Search { complete, .. } => {
                 let _ = complete.send(Err(
-                    "Flectar Mail doesn't search Exchange servers yet".into()
+                    "Mail doesn't search Exchange servers yet".into()
                 ));
             }
         }

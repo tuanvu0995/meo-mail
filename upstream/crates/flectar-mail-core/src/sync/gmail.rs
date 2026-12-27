@@ -215,7 +215,7 @@ impl GmailApi {
             // decompression.
             .gzip(true)
             .user_agent(concat!(
-                "Flectar-Mail/",
+                "MeoOS-Mail/",
                 env!("CARGO_PKG_VERSION"),
                 " (gzip)"
             ))
@@ -551,7 +551,7 @@ impl GmailApi {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
-        let boundary = format!("flectar_{:016x}_{}", rand::random::<u64>(), now_ms());
+        let boundary = format!("meoos_{:016x}_{}", rand::random::<u64>(), now_ms());
         let body = build_batch_body(ids, &boundary, &self.metadata_headers());
         // Each request in a batch counts on its own.
         let units = cost::MESSAGES_GET.saturating_mul(u32::try_from(ids.len()).unwrap_or(u32::MAX));
@@ -1363,7 +1363,7 @@ fn build_batch_body(ids: &[String], boundary: &str, headers: &[String]) -> Strin
     for (index, id) in ids.iter().enumerate() {
         output.push_str("--");
         output.push_str(boundary);
-        output.push_str("\r\nContent-Type: application/http\r\nContent-ID: <flectar-");
+        output.push_str("\r\nContent-Type: application/http\r\nContent-ID: <meoos-");
         output.push_str(&index.to_string());
         output.push_str(">\r\n\r\nGET /gmail/v1/users/me/messages/");
         output.push_str(&urlencode(id));
@@ -2142,7 +2142,7 @@ impl GmailApi {
         raw: &[u8],
         units: u32,
     ) -> Result<Value> {
-        let boundary = format!("flectar-{:032x}", rand::random::<u128>());
+        let boundary = format!("meoos-{:032x}", rand::random::<u128>());
         let mut body = Vec::with_capacity(raw.len() + 512);
         body.extend_from_slice(
             format!(
@@ -7589,7 +7589,7 @@ mod tests {
         let body = build_batch_body(&["a/b".into(), "two".into()], "boundary", &headers);
         assert!(body.contains("messages/a%2Fb?format=metadata"));
         assert!(body.contains("metadataHeaders=List-Unsubscribe-Post"));
-        assert!(body.contains("Content-ID: <flectar-1>"));
+        assert!(body.contains("Content-ID: <meoos-1>"));
         assert!(body.ends_with("--boundary--\r\n"));
     }
 

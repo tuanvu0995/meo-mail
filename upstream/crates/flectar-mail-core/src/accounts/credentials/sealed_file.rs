@@ -221,7 +221,7 @@ fn sealing_failed() -> CoreError {
 fn unreadable(path: &Path) -> CoreError {
     CoreError::CredentialStoreUnavailable(format!(
         "{} can't be opened with the secret your desktop keyring gave. Unlock your keyring and \
-         start Flectar Mail again. If that doesn't help, delete the file and sign in to your \
+         start Mail again. If that doesn't help, delete the file and sign in to your \
          accounts again",
         path.display()
     ))

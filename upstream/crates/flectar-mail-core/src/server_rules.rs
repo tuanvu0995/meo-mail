@@ -243,11 +243,11 @@ pub(crate) async fn mirror(
         Mirrored::Ask(Question::ReplaceChanges) => ServerRulesState::Edited,
         Mirrored::Refused(Refused::NoInclude(theirs)) => ServerRulesState::Failed(format!(
             "Your server runs your filter script \u{201c}{theirs}\u{201d} and can't run \
-             Flectar Mail's rules beside it"
+             Mail's rules beside it"
         )),
         Mirrored::Refused(Refused::TheirsReply(theirs)) => ServerRulesState::Failed(format!(
             "Your filter script \u{201c}{theirs}\u{201d} on the server sends automatic replies \
-             as Flectar Mail does. Turn one of them off"
+             as Mail does. Turn one of them off"
         )),
         Mirrored::Refused(Refused::Missing(extension)) => ServerRulesState::Failed(format!(
             "Your server lacks the Sieve extension \u{201c}{extension}\u{201d}"
@@ -663,7 +663,7 @@ async fn put_wanted(
 
 /// The failure a provider refusing the app, right after the user allowed
 /// it, leaves until the user tries again.
-const REFUSED: &str = "The server didn't let Flectar Mail change this account's rules";
+const REFUSED: &str = "The server didn't let Mail change this account's rules";
 
 /// Puts account `config`'s rules on its Gmail or Microsoft server, as far as
 /// it runs them as the app does, and keeps where they run.

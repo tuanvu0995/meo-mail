@@ -14,8 +14,10 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 git -C "$repo" archive "$vfull" rust/vcard rust/textfold | tar -x -C "$work"
 git -C "$repo" show "$tfull:rust/meokit/src/theme_tokens.rs" > "$work/theme_tokens.rs"
+cp "$root/meoos/README.md" "$work/README.md"
 rm -rf "$root/meoos"
 mkdir -p "$root/meoos"
+mv "$work/README.md" "$root/meoos/"
 mv "$work/rust/vcard" "$work/rust/textfold" "$work/theme_tokens.rs" "$root/meoos/"
 # The copies build inside Mail's workspace, not as workspaces of their own.
 rm -f "$root/meoos/vcard/Cargo.lock" "$root/meoos/textfold/Cargo.lock"

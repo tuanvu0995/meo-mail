@@ -13,7 +13,7 @@ use tokio::{
 
 const CERT: &str = include_str!("../../tests/fixtures/tls/server.pem");
 const KEY: &str = include_str!("../../tests/fixtures/tls/server-key.pem");
-const RAW: &[u8] = b"Message-ID: <submission@test.dev>\r\nX-Flectar-Submission-ID: submission@test.dev\r\nFrom: me@test.dev\r\nTo: alice@test.dev\r\nSubject: Status\r\n\r\nFor Alice only.\r\n";
+const RAW: &[u8] = b"Message-ID: <submission@test.dev>\r\nX-MeoOS-Submission-ID: submission@test.dev\r\nFrom: me@test.dev\r\nTo: alice@test.dev\r\nSubject: Status\r\n\r\nFor Alice only.\r\n";
 
 pub(crate) async fn local_outgoing() -> (
     tempfile::TempDir,
@@ -148,7 +148,7 @@ impl Server {
                         };
                         let found = stored
                             && marker_preserved
-                            && command.contains("X-Flectar-Submission-ID");
+                            && command.contains("X-MeoOS-Submission-ID");
                         if refused {
                             format!("{tag} NO [SERVERBUG] Internal error occurred\r\n")
                         } else {
@@ -159,7 +159,7 @@ impl Server {
                         }
                     } else if command.starts_with("UID FETCH ") {
                         assert!(command.contains("X-FLECTAR-SUBMISSION-ID"));
-                        let header = "Message-ID: <rewritten@server>\r\nX-Flectar-Submission-ID: submission@test.dev\r\nSubject: Status\r\n\r\n";
+                        let header = "Message-ID: <rewritten@server>\r\nX-MeoOS-Submission-ID: submission@test.dev\r\nSubject: Status\r\n\r\n";
                         format!(
                             "* 1 FETCH (UID 99 FLAGS (\\Seen) BODY[HEADER.FIELDS (MESSAGE-ID X-FLECTAR-SUBMISSION-ID SUBJECT)] {{{}}}\r\n{header})\r\n{tag} OK fetched\r\n",
                             header.len()

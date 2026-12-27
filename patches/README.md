@@ -1,0 +1,34 @@
+# Mail's changes to the core
+
+`scripts/update-upstream.sh` applies these to `upstream/` in name order (`git apply --directory=upstream`).
+
+## 0001-meoos-names.patch
+
+Flectar's TRADEMARKS.md lets a modified distribution keep the code but not Flectar's names. Mail is modified, so
+the core must not send or show "Flectar Mail". The patch changes, in code and in the tests that check them:
+
+- the IMAP ID (`name` "MeoOS Mail", `vendor` "MeoOS") and every HTTP user agent (`MeoOS-Mail/<version>`,
+  `meoos-mail-carddav/0.1` and the like);
+- the SMTP EHLO name (`meoos.local`), which servers write into Received headers;
+- the iCalendar PRODID (`-//MeoOS//Mail Calendar//EN`) and new event UIDs (`…@meoos-mail`);
+- the header that finds a sent copy (`X-MeoOS-Submission-ID`), MIME boundaries, the Sieve script name and its
+  first line, and the prefix of the Outlook rules the core makes (`MeoOS Mail: `);
+- texts shown to the user that said "Flectar Mail" (now "Mail");
+- Flectar's AD FS client id for Exchange Server, replaced by Mail's own id
+  (`610d0683-c1b4-48d0-b77b-00b8943ac83c`, which an organization registers the same way);
+- the default Flectar Mail Sync server, replaced by `https://mail-sync.invalid`, so that nothing ever reaches
+  Flectar's service (Mail does not offer that sync).
+
+Left as they are, because they are neither sent nor shown: names of files, databases and environment variables,
+keyring service names, key labels, HTML class names, the keywords of automatic labels (a feature Mail does not
+offer) and test fixtures. The build sets none of the `FLECTAR_*` OAuth variables, so no Flectar client id is
+bundled.
+
+To refresh it after editing `upstream/`: `git diff --relative=upstream -- upstream > patches/0001-meoos-names.patch`,
+then take the 0002 hunks out of it again (both change `src/mime/mod.rs`).
+
+## 0002-sender-without-name.patch
+
+The core wrote the From header of a sent message (and of a read receipt) as `"" <tim@example.com>` when the account
+has no name, which Mail's Add account dialog does not ask for. The patch leaves the name out when it is empty:
+`From: tim@example.com`.

@@ -358,7 +358,7 @@ fn client() -> reqwest::Result<reqwest::Client> {
                 attempt.stop()
             }
         }))
-        .user_agent(concat!("Flectar-Mail/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("MeoOS-Mail/", env!("CARGO_PKG_VERSION")))
         .build()
 }
 

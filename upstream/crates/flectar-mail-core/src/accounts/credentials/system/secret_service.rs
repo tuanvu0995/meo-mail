@@ -66,7 +66,7 @@ const DISMISSED: &str = "the keyring prompt was dismissed; try again and unlock 
 const NOT_SHOWN: &str = "the keyring prompt could not be shown; try again, or unlock or create \
                          the keyring in your keyring manager";
 const DENIED: &str = "the keyring denied access; try again and allow it when asked, or restart \
-                      Flectar Mail if it doesn't ask";
+                      Mail if it doesn't ask";
 
 /// Why a call came to nothing though no other program failed.
 #[derive(Debug)]

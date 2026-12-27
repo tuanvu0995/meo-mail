@@ -228,9 +228,9 @@ fn newest_key(secrets: &Secrets) -> Result<(u64, [u8; 32])> {
         .roots
         .keys()
         .next_back()
-        .ok_or_else(|| CoreError::Other("Flectar Mail Sync has no keys yet".into()))?;
+        .ok_or_else(|| CoreError::Other("Mail Sync has no keys yet".into()))?;
     let key = key(secrets, epoch)
-        .ok_or_else(|| CoreError::Other("Flectar Mail Sync has no keys yet".into()))?;
+        .ok_or_else(|| CoreError::Other("Mail Sync has no keys yet".into()))?;
     Ok((epoch, key))
 }
 
@@ -266,7 +266,7 @@ pub(super) fn fingerprint(secrets: &Secrets, secret: &[u8]) -> Result<Vec<u8>> {
         .keys()
         .next()
         .and_then(|epoch| key(secrets, *epoch))
-        .ok_or_else(|| CoreError::Other("Flectar Mail Sync has no keys yet".into()))?;
+        .ok_or_else(|| CoreError::Other("Mail Sync has no keys yet".into()))?;
     Ok(flectar_mail_sync_crypto::hkdf_sha256(&key, &[FINGERPRINT_LABEL, secret]).to_vec())
 }
 

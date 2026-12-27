@@ -103,7 +103,7 @@ impl Transport for Script {
 
 fn unsupported(url: &Url) -> CoreError {
     CoreError::Exchange(format!(
-        "{} asks for a way of signing in Flectar Mail doesn't support (Bearer)",
+        "{} asks for a way of signing in Mail doesn't support (Bearer)",
         url.host_str().unwrap()
     ))
 }

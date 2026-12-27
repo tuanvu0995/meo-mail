@@ -211,15 +211,15 @@ impl fmt::Display for KeyExchangeMismatch {
             }
             KeyExchangeFailure::DheAvailable => write!(
                 f,
-                "{protocol} {host}:{port} offers only older encryption (DHE key exchange), which Flectar Mail uses only for servers you allow."
+                "{protocol} {host}:{port} offers only older encryption (DHE key exchange), which Mail uses only for servers you allow."
             ),
             KeyExchangeFailure::DheUnchecked => write!(
                 f,
-                "{protocol} {host}:{port}: the server offers only older encryption, with parameters Flectar Mail can't check. Ask your provider to update its servers."
+                "{protocol} {host}:{port}: the server offers only older encryption, with parameters Mail can't check. Ask your provider to update its servers."
             ),
             KeyExchangeFailure::DheChanged => write!(
                 f,
-                "{protocol} {host}:{port}: the server's older encryption now uses parameters Flectar Mail can't check. Ask your provider to update its servers."
+                "{protocol} {host}:{port}: the server's older encryption now uses parameters Mail can't check. Ask your provider to update its servers."
             ),
         }
     }

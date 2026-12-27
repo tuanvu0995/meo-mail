@@ -822,7 +822,7 @@ impl Client {
             .and_then(|message| ntlm::Challenge::parse(&message))
             .map_err(|error| {
                 CoreError::Exchange(format!(
-                    "{} sent an NTLM challenge Flectar Mail can't answer: {}",
+                    "{} sent an NTLM challenge Mail can't answer: {}",
                     self.server.authority, error.0
                 ))
             })?;
@@ -1038,7 +1038,7 @@ impl Client {
                     .and_then(|location| location.to_str().ok())
                     .unwrap_or("another address");
                 CoreError::Exchange(format!(
-                    "{authority} sent the request on to {location} ({status}), which Flectar Mail doesn't follow. Check the server address"
+                    "{authority} sent the request on to {location} ({status}), which Mail doesn't follow. Check the server address"
                 ))
             }
             status => CoreError::Exchange(format!("{authority} answered {status}")),
@@ -1130,7 +1130,7 @@ impl Client {
             ));
         }
         CoreError::Exchange(format!(
-            "{authority} asks for a way of signing in Flectar Mail doesn't support ({})",
+            "{authority} asks for a way of signing in Mail doesn't support ({})",
             auth::names(offered)
         ))
     }

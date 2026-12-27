@@ -938,7 +938,7 @@ pub async fn post_form(owner: Owner, url: &str, form: &[(String, String)]) -> Re
             .connect_timeout(std::time::Duration::from_secs(15))
             .timeout(std::time::Duration::from_secs(30))
             .redirect(reqwest::redirect::Policy::none())
-            .user_agent(concat!("Flectar-Mail/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("MeoOS-Mail/", env!("CARGO_PKG_VERSION")))
     });
     let http = HTTP.get(owner).map_err(|error| {
         CoreError::Network(format!("OAuth HTTP client configuration failed: {error}"))

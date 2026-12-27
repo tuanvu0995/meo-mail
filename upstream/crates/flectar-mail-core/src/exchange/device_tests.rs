@@ -228,7 +228,7 @@ async fn refuses_an_answer_whose_last_token_doesnt_prove_the_server() {
     assert_eq!(
         message,
         "localhost couldn't prove it's the server your organization's domain knows, \
-         so Flectar Mail didn't connect"
+         so Mail didn't connect"
     );
     // A request that mustn't run twice may have run.
     let nothing = || -> crate::smtp::BeforeEnd { Box::pin(async { Ok(()) }) };

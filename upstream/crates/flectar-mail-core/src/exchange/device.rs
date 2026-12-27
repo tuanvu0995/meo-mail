@@ -348,7 +348,7 @@ impl Client {
             ))
         } else {
             CoreError::Exchange(format!(
-                "{host} couldn't prove it's the server your organization's domain knows, so Flectar Mail didn't connect"
+                "{host} couldn't prove it's the server your organization's domain knows, so Mail didn't connect"
             ))
         }
     }

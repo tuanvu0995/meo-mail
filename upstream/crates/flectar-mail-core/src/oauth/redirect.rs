@@ -244,7 +244,7 @@ impl OAuthRedirectBroker for LoopbackRedirectBroker {
             .collect::<Vec<_>>()
             .join(" or ");
         Err(CoreError::Auth(format!(
-            "the sign-in page can only come back to Flectar Mail at port {ports} of this device, and other programs are using it. Close them and try again"
+            "the sign-in page can only come back to Mail at port {ports} of this device, and other programs are using it. Close them and try again"
         )))
     }
 

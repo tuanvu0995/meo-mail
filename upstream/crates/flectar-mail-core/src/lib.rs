@@ -5681,7 +5681,7 @@ impl Core {
         // Leave Flectar Mail Sync first: deleting accounts, templates and
         // settings while it runs would delete them on every device.
         if let Err(error) = self.device_sync_leave_for_reset().await {
-            tracing::warn!(%error, "could not turn Flectar Mail Sync off");
+            tracing::warn!(%error, "could not turn Mail Sync off");
         }
         // What a start over left to do is known from the settings alone,
         // which go below: the sign-ins and the folders of the accounts it
@@ -11819,7 +11819,7 @@ impl Core {
             }
         }
 
-        let uid = format!("{}-{}@flectar-mail", now_ms(), crate::mime::rand_token());
+        let uid = format!("{}-{}@meoos-mail", now_ms(), crate::mime::rand_token());
         let attendees: Vec<EventAttendee> = args
             .attendees
             .iter()
@@ -14368,7 +14368,7 @@ impl Core {
         if prompt.is_empty() {
             return Ok(AiAutomationPlan {
                 issues: vec![
-                    "Describe the emails to match and what Flectar Mail should do.".into(),
+                    "Describe the emails to match and what Mail should do.".into(),
                 ],
                 ..AiAutomationPlan::default()
             });
@@ -26083,7 +26083,7 @@ mod invitation_tests {
                     conn,
                     1,
                     None,
-                    "standup@flectar-mail",
+                    "standup@meoos-mail",
                     "Standup",
                     None,
                     None,
@@ -26227,7 +26227,7 @@ mod invitation_tests {
     #[tokio::test]
     async fn an_answer_to_my_invitation_and_mail_in_spam() {
         let (core, _temp, id) = invited().await;
-        let reply = "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:mine@flectar-mail\r\nSEQUENCE:0\r\nDTSTAMP:20261101T100000Z\r\nDTSTART:20261125T090000Z\r\nSUMMARY:Planning\r\nORGANIZER:mailto:me@test.dev\r\nATTENDEE;CN=Bob;PARTSTAT=DECLINED:mailto:bob@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let reply = "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:mine@meoos-mail\r\nSEQUENCE:0\r\nDTSTAMP:20261101T100000Z\r\nDTSTART:20261125T090000Z\r\nSUMMARY:Planning\r\nORGANIZER:mailto:me@test.dev\r\nATTENDEE;CN=Bob;PARTSTAT=DECLINED:mailto:bob@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
         let answered = another(&core, "bob@example.com", reply).await;
         let shown = card(&core, answered).await;
         assert_eq!(shown.kind, InvitationKind::Reply);
@@ -26254,7 +26254,7 @@ mod invitation_tests {
                     conn,
                     1,
                     None,
-                    "planning@flectar-mail",
+                    "planning@meoos-mail",
                     "Planning",
                     Some("Room 9"),
                     None,
@@ -26271,7 +26271,7 @@ mod invitation_tests {
             .await
             .unwrap();
         // RFC 5546 section 3.2.3 asks an answer for little beyond who answers.
-        let reply = "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:planning@flectar-mail\r\nDTSTAMP:20261101T100000Z\r\nORGANIZER:mailto:me@test.dev\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:bob@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let reply = "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:planning@meoos-mail\r\nDTSTAMP:20261101T100000Z\r\nORGANIZER:mailto:me@test.dev\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:bob@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
         let id = another(&core, "bob@example.com", reply).await;
         let shown = card(&core, id).await;
         assert_eq!(shown.kind, InvitationKind::Reply);
@@ -26461,7 +26461,7 @@ mod invitation_tests {
                     conn,
                     1,
                     None,
-                    "standup@flectar-mail",
+                    "standup@meoos-mail",
                     "Standup",
                     None,
                     None,

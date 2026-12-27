@@ -29,7 +29,7 @@ pub(crate) use embedded::{message_text, planned_messages, with_messages};
 pub(crate) use html_text::{description_is_html, html_description, html_to_text};
 
 /// Retains our submission identity when a provider replaces Message-ID.
-pub const SUBMISSION_ID_HEADER: &str = "X-Flectar-Submission-ID";
+pub const SUBMISSION_ID_HEADER: &str = "X-MeoOS-Submission-ID";
 
 #[derive(Debug, Clone, Default)]
 pub struct ParsedHeaders {
@@ -3224,7 +3224,7 @@ mod read_receipt_tests {
                 || raw.contains("report-type=disposition-notification")
         );
         assert!(raw.contains("Content-Type: message/disposition-notification"));
-        assert!(raw.contains("Reporting-UA: example.org; Flectar Mail\r\n"));
+        assert!(raw.contains("Reporting-UA: example.org; Mail\r\n"));
         assert!(raw.contains("Final-Recipient: rfc822; me@example.org\r\n"));
         assert!(raw.contains("Original-Message-ID: <plan@example.com>\r\n"));
         assert!(raw.contains("Disposition: manual-action/MDN-sent-manually; displayed\r\n"));
@@ -5268,6 +5268,12 @@ pub struct ReadReceipt<'a> {
     pub reporting_domain: &'a str,
 }
 
+/// The From address of a message Mail writes: without a name when the account has none, so that the header is
+/// `tim@example.com` and not `"" <tim@example.com>`.
+fn sender<'x>(name: Option<&'x str>, email: &'x str) -> mail_builder::headers::address::Address<'x> {
+    mail_builder::headers::address::Address::new_address(name.filter(|n| !n.trim().is_empty()), email)
+}
+
 /// A read receipt: multipart/report with a sentence for people and the
 /// message/disposition-notification part for programs. The message was
 /// "displayed", which RFC 8098 is careful to say doesn't mean read or
@@ -5293,7 +5299,7 @@ pub fn build_read_receipt(receipt: &ReadReceipt) -> Result<(String, Vec<u8>)> {
         && original_id.is_none_or(|id| id.is_ascii())
         && receipt.reporting_domain.is_ascii();
     let mut report = format!(
-        "Reporting-UA: {}; Flectar Mail\r\nFinal-Recipient: {}; {}\r\n",
+        "Reporting-UA: {}; Mail\r\nFinal-Recipient: {}; {}\r\n",
         receipt.reporting_domain,
         if ascii { "rfc822" } else { "utf-8" },
         receipt.recipient.email,
@@ -5325,8 +5331,8 @@ pub fn build_read_receipt(receipt: &ReadReceipt) -> Result<(String, Vec<u8>)> {
     };
     let mut builder = mail_builder::MessageBuilder::new()
         .message_id(msg_id.clone())
-        .from((
-            receipt.recipient.name.as_deref().unwrap_or_default(),
+        .from(sender(
+            receipt.recipient.name.as_deref(),
             receipt.recipient.email.as_str(),
         ))
         .to(mail_builder::headers::address::Address::new_list(
@@ -5445,10 +5451,7 @@ fn build_message_with_attachments<'a>(
             SUBMISSION_ID_HEADER,
             mail_builder::headers::raw::Raw::new(msg_id.trim_matches(['<', '>'])),
         )
-        .from((
-            out.from.name.as_deref().unwrap_or_default(),
-            out.from.email.as_str(),
-        ))
+        .from(sender(out.from.name.as_deref(), out.from.email.as_str()))
         .subject(header_text(out.subject).into_owned());
     builder.text_body = Some(plain_text_part(out.body_text));
     if let Some(reply_to) = &out.reply_to {

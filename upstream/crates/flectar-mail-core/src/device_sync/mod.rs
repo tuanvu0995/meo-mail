@@ -41,7 +41,7 @@ use tokio::task::JoinHandle;
 
 /// Flectar's sync server. A device can use another; the address travels to
 /// new devices when they pair.
-pub const DEFAULT_SERVER_URL: &str = "https://mail-sync.flectar.com";
+pub const DEFAULT_SERVER_URL: &str = "https://mail-sync.invalid";
 
 /// How often a device that syncs looks for local changes. Uploads follow
 /// within this time even when no part of the app asks for a sync.
@@ -420,7 +420,7 @@ impl Service {
     pub(crate) fn new() -> Self {
         // Through the app's proxy setting, like the app's other connections.
         let http = crate::net::proxy::http_builder(crate::net::proxy::Owner::App)
-            .user_agent(concat!("flectar-mail/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("meoos-mail/", env!("CARGO_PKG_VERSION")))
             .connect_timeout(Duration::from_secs(15))
             // No overall timeout: event streams stay open and pairing reads
             // wait up to 25 s. Servers send a keep-alive every 15 s.
@@ -457,7 +457,7 @@ impl Service {
 
     fn require_client(&self) -> Result<Arc<SyncClient>> {
         self.client()
-            .ok_or_else(|| CoreError::Other("Flectar Mail Sync is off on this device".into()))
+            .ok_or_else(|| CoreError::Other("Mail Sync is off on this device".into()))
     }
 
     fn end_pairing(&self) {
@@ -664,7 +664,7 @@ impl Core {
                 Ok(true) => last_pull = tokio::time::Instant::now(),
                 Ok(false) => {}
                 Err(error) => {
-                    tracing::info!(%error, "Flectar Mail Sync run failed");
+                    tracing::info!(%error, "Mail Sync run failed");
                 }
             }
             let failed = matches!(
@@ -1007,7 +1007,7 @@ impl Core {
         let service = self.sync_service();
         service.resume_pending.store(false, Ordering::Relaxed);
         if let Err(error) = self.resume_device_sync().await {
-            tracing::warn!(%error, "could not resume Flectar Mail Sync");
+            tracing::warn!(%error, "could not resume Mail Sync");
             // Everything stays as it was until the keys can be read.
             service.resume_pending.store(true, Ordering::Relaxed);
             self.set_sync_state(DeviceSyncState::Error(error.to_string()));
@@ -1023,12 +1023,12 @@ impl Core {
         {
             Ok(encoded) => STANDARD
                 .decode(encoded.trim())
-                .map_err(|_| CoreError::Other("stored Flectar Mail Sync keys are damaged".into()))
+                .map_err(|_| CoreError::Other("stored Mail Sync keys are damaged".into()))
                 .and_then(|bytes| Secrets::from_bytes(&bytes).map_err(sync_error))?,
             Err(error) if credentials::is_missing(&error) => {
                 // The keys are gone, so this device cannot sign in to its
                 // group again: it has to rejoin.
-                tracing::warn!("Flectar Mail Sync keys are missing; turning sync off");
+                tracing::warn!("Mail Sync keys are missing; turning sync off");
                 self.drop_sync_state(DeviceSyncState::Off, scheduled::Departure::Alone)
                     .await?;
                 return Ok(());
@@ -1126,7 +1126,7 @@ impl Core {
                         }
                     }
                     Err(error) => {
-                        tracing::debug!(%error, "Flectar Mail Sync events unavailable");
+                        tracing::debug!(%error, "Mail Sync events unavailable");
                     }
                 }
                 tokio::time::sleep(backoff).await;
@@ -1215,7 +1215,7 @@ impl Core {
                 .write(move |conn| {
                     let tx = conn.transaction()?;
                     let row = store::load_row(&tx)?
-                        .ok_or_else(|| CoreError::Other("Flectar Mail Sync is off".into()))?;
+                        .ok_or_else(|| CoreError::Other("Mail Sync is off".into()))?;
                     let mirror = store::load_mirror(&tx)?;
                     let local =
                         collections::snapshot(&tx, &names, &mirror, (device_id, device_body))?;
@@ -1245,7 +1245,7 @@ impl Core {
             Ok(report) => report,
             Err(error) => return self.sync_failed(error).await,
         };
-        tracing::debug!(?report, "Flectar Mail Sync run");
+        tracing::debug!(?report, "Mail Sync run");
 
         let secrets = run.secrets.take();
         let applied = {
@@ -1292,7 +1292,7 @@ impl Core {
         if let Some(secrets) = secrets
             && let Err(error) = self.store_sync_secrets(&secrets).await
         {
-            tracing::warn!(%error, "could not store new Flectar Mail Sync keys");
+            tracing::warn!(%error, "could not store new Mail Sync keys");
         }
 
         for follow_up in applied.follow_ups {
@@ -1417,7 +1417,7 @@ impl Core {
     /// it keeps what was known.
     async fn check_billing(&self) {
         if let Err(error) = self.device_sync_refresh_billing().await {
-            tracing::debug!(%error, "could not read Flectar Mail Sync billing");
+            tracing::debug!(%error, "could not read Mail Sync billing");
         }
     }
 
@@ -1627,7 +1627,7 @@ impl Core {
         if let Err(error) =
             credentials::store_async(self.credentials.clone(), 0, Slot::SyncTrial, text).await
         {
-            tracing::warn!(%error, "could not remember the Flectar Mail Sync trial");
+            tracing::warn!(%error, "could not remember the Mail Sync trial");
         }
     }
 
@@ -1978,7 +1978,7 @@ impl Core {
             let own = client.identity().device_id();
             if let Err(error) = client.remove_device(own).await {
                 // The other devices can still remove this one themselves.
-                tracing::warn!(%error, "could not leave the Flectar Mail Sync group");
+                tracing::warn!(%error, "could not leave the Mail Sync group");
             }
         }
         self.drop_sync_state(DeviceSyncState::Off, departure).await
@@ -1992,7 +1992,7 @@ impl Core {
             let own = client.identity().device_id();
             if let Err(error) = client.remove_device(own).await {
                 // The other devices can still remove this one themselves.
-                tracing::warn!(%error, "could not leave the Flectar Mail Sync group");
+                tracing::warn!(%error, "could not leave the Mail Sync group");
             }
         }
         self.drop_sync_state(DeviceSyncState::Off, scheduled::Departure::Kept)

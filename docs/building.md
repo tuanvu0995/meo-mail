@@ -37,7 +37,7 @@ cargo test --workspace
 ```
 
 The script replaces `upstream/` with the core and the crates it patches from that tag, records the tag and commit
-in `upstream/VERSION`, and applies Mail's own changes from `patches/*.patch` (none so far). It prints upstream's
+in `upstream/VERSION`, and applies Mail's own changes from `patches/*.patch` (see `patches/README.md`). It prints upstream's
 `[workspace.dependencies]`; keep the copy in `Cargo.toml` equal to it.
 
 ## Updating the MeoOS parts

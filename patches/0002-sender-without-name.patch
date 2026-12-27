@@ -1,0 +1,38 @@
+--- a/crates/flectar-mail-core/src/mime/mod.rs
++++ b/crates/flectar-mail-core/src/mime/mod.rs
+@@ -5268,6 +5268,12 @@
+     pub reporting_domain: &'a str,
+ }
+ 
++/// The From address of a message Mail writes: without a name when the account has none, so that the header is
++/// `tim@example.com` and not `"" <tim@example.com>`.
++fn sender<'x>(name: Option<&'x str>, email: &'x str) -> mail_builder::headers::address::Address<'x> {
++    mail_builder::headers::address::Address::new_address(name.filter(|n| !n.trim().is_empty()), email)
++}
++
+ /// A read receipt: multipart/report with a sentence for people and the
+ /// message/disposition-notification part for programs. The message was
+ /// "displayed", which RFC 8098 is careful to say doesn't mean read or
+@@ -5325,8 +5331,8 @@
+     };
+     let mut builder = mail_builder::MessageBuilder::new()
+         .message_id(msg_id.clone())
+-        .from((
+-            receipt.recipient.name.as_deref().unwrap_or_default(),
++        .from(sender(
++            receipt.recipient.name.as_deref(),
+             receipt.recipient.email.as_str(),
+         ))
+         .to(mail_builder::headers::address::Address::new_list(
+@@ -5445,10 +5451,7 @@
+             SUBMISSION_ID_HEADER,
+             mail_builder::headers::raw::Raw::new(msg_id.trim_matches(['<', '>'])),
+         )
+-        .from((
+-            out.from.name.as_deref().unwrap_or_default(),
+-            out.from.email.as_str(),
+-        ))
++        .from(sender(out.from.name.as_deref(), out.from.email.as_str()))
+         .subject(header_text(out.subject).into_owned());
+     builder.text_body = Some(plain_text_part(out.body_text));
+     if let Some(reply_to) = &out.reply_to {

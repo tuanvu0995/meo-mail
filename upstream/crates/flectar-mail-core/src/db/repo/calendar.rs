@@ -2839,7 +2839,7 @@ mod tests {
             &c,
             1,
             None,
-            "mine@flectar-mail",
+            "mine@meoos-mail",
             "Planning",
             None,
             None,
@@ -2854,7 +2854,7 @@ mod tests {
         .unwrap();
         let reply = |partstat: &str, dtstamp: &str| {
             format!(
-                "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:mine@flectar-mail\r\nSEQUENCE:0\r\nDTSTAMP:{dtstamp}\r\nSUMMARY:Bob's copy\r\nORGANIZER:mailto:me@test.dev\r\nATTENDEE;PARTSTAT={partstat}:mailto:BOB@test.dev\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+                "BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nBEGIN:VEVENT\r\nUID:mine@meoos-mail\r\nSEQUENCE:0\r\nDTSTAMP:{dtstamp}\r\nSUMMARY:Bob's copy\r\nORGANIZER:mailto:me@test.dev\r\nATTENDEE;PARTSTAT={partstat}:mailto:BOB@test.dev\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
             )
         };
         let status = |c: &Connection| get(c, id).unwrap().unwrap().attendees[0].partstat.clone();
@@ -3534,7 +3534,7 @@ mod tests {
             &c,
             1,
             None,
-            "local-1@flectar-mail",
+            "local-1@meoos-mail",
             "Planning",
             Some("Room 9"),
             None,
@@ -3562,7 +3562,7 @@ mod tests {
             &c,
             1,
             Some(cal),
-            "hidden-1@flectar-mail",
+            "hidden-1@meoos-mail",
             "Hidden event",
             None,
             None,
@@ -3726,8 +3726,8 @@ mod tests {
         let c = testutil::calendar_conn();
         let mut ids = Vec::new();
         for (uid, url) in [
-            ("same@flectar-mail", "https://meet.google.com/aaa-bbbb-ccc"),
-            ("page@flectar-mail", "https://example.com/launch"),
+            ("same@meoos-mail", "https://meet.google.com/aaa-bbbb-ccc"),
+            ("page@meoos-mail", "https://example.com/launch"),
         ] {
             let id = insert_local(
                 &c,
@@ -3816,17 +3816,17 @@ mod tests {
             ),
             // Made here: before it reaches a server, and after.
             (
-                "new@flectar-mail",
+                "new@meoos-mail",
                 Some("Room https://acme.zoom.us/j/4"),
                 Some("https://acme.zoom.us/j/3"),
                 None,
             ),
             (
-                "sent@flectar-mail",
+                "sent@meoos-mail",
                 None,
                 Some("https://acme.zoom.us/j/5"),
                 Some(raw(
-                    "sent@flectar-mail",
+                    "sent@meoos-mail",
                     "URL:https://meet.google.com/aaa-bbbb-ccc\r\n",
                 )),
             ),
@@ -4223,7 +4223,7 @@ mod tests {
             &c,
             1,
             Some(cal),
-            "u1@flectar-mail",
+            "u1@meoos-mail",
             "Planning",
             None,
             Some("Agenda"),
@@ -4288,7 +4288,7 @@ mod tests {
             &c,
             1,
             Some(cal),
-            "u1@flectar-mail",
+            "u1@meoos-mail",
             "Planning",
             None,
             None,
@@ -4348,7 +4348,7 @@ mod tests {
             &c,
             1,
             Some(cal),
-            "u1@flectar-mail",
+            "u1@meoos-mail",
             "Planning",
             None,
             None,
@@ -4394,7 +4394,7 @@ mod tests {
             &c,
             1,
             Some(cal),
-            "u1@flectar-mail",
+            "u1@meoos-mail",
             "Edit me",
             None,
             None,
@@ -4443,7 +4443,7 @@ mod tests {
 
         // Remote pull must not clobber the dirty row.
         let mut remote = sample_ics_event();
-        remote.uid = "u1@flectar-mail".into();
+        remote.uid = "u1@meoos-mail".into();
         remote.summary = Some("Server version".into());
         upsert_remote(
             &c,
@@ -4803,7 +4803,7 @@ mod tests {
             &c,
             1,
             None,
-            "bad-attendees@flectar-mail",
+            "bad-attendees@meoos-mail",
             "Corrupt",
             None,
             None,
