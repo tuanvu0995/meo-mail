@@ -117,6 +117,7 @@ component InvitationCard inherits Rectangle {
     in property <Invitation> invite;
     callback answer(string);
     callback add-to-calendar;
+    property <bool> one-row: root.width - 18px >= 364px;
     border-radius: 4px;
     border-width: 1px;
     border-color: Theme.line;
@@ -133,13 +134,22 @@ component InvitationCard inherits Rectangle {
                 Small { height: 20px; text: invite.when; }
             }
         }
-        HorizontalLayout {
+        // One row when the four buttons fit (monospace 8 px cells, 10 px padding and a 1 px border each, 4 px
+        // apart: 364 px); else "Add to Calendar" goes to a second row 4 px below, left aligned, and the card grows.
+        VerticalLayout {
+          spacing: 4px;
+          HorizontalLayout {
             spacing: 4px;
             Button { text: "Accept"; primary: invite.answered == "" || invite.answered == "accepted"; clicked => { root.answer("accepted"); } }
             Button { text: "Maybe"; clicked => { root.answer("tentative"); } }
             Button { text: "Decline"; clicked => { root.answer("declined"); } }
             Rectangle { horizontal-stretch: 1; }
+            if root.one-row: Button { text: "Add to Calendar"; clicked => { root.add-to-calendar(); } }
+          }
+          if !root.one-row: HorizontalLayout {
             Button { text: "Add to Calendar"; clicked => { root.add-to-calendar(); } }
+            Rectangle { horizontal-stretch: 1; }
+          }
         }
     }
 }
@@ -374,7 +384,8 @@ export component MainView inherits Rectangle {
         VerticalLayout {
             alignment: center;
             spacing: 8px;
-            HorizontalLayout { alignment: center; Image { width: 64px; height: 64px; source: @image-url("mail-icon.svg"); } }
+            // mail-icon.png is mail-icon.svg drawn at 64 px by headless Chrome: the MeoOS build has no SVG decoder.
+            HorizontalLayout { alignment: center; Image { width: 64px; height: 64px; source: @image-url("mail-icon.png"); } }
             Label { text: "No accounts"; horizontal-alignment: center; font-weight: 700; }
             HorizontalLayout {
                 alignment: center;

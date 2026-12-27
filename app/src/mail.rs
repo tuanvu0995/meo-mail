@@ -5,6 +5,7 @@ use crate::{accounts, compose};
 use crate::ui::*;
 use flectar_mail_core::events::CoreEvent;
 use flectar_mail_core::models::*;
+use flectar_mail_core::MessagePageRequest;
 use slint::{Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -23,8 +24,11 @@ pub enum Place {
 struct State {
     places: Vec<Place>,
     place: Option<Place>,
-    threads: Vec<ThreadSummary>,
-    next: Option<ThreadCursor>,
+    /// One row per mail, as the design draws the list.
+    mails: Vec<MessageSummary>,
+    next: Option<MessageCursor>,
+    /// Unread mail in the inboxes, for the status bar when nothing else is said.
+    unread: i64,
     loading: bool,
     /// The message shown, for Reply and Forward.
     shown: Option<MessageDetail>,
@@ -119,6 +123,23 @@ fn role_icon(role: &str) -> (&'static str, i32) {
         "trash" => ("bin", 5),
         _ => ("inbox", 1),
     }
+}
+
+/// The design's name of a standard folder; other folders keep the server's name.
+fn role_name(role: Option<&str>) -> Option<&'static str> {
+    Some(match role? {
+        "inbox" => "Inbox",
+        "sent" => "Sent",
+        "drafts" => "Drafts",
+        "archive" | "all" => "Archive",
+        "junk" | "spam" => "Junk",
+        "trash" => "Trash",
+        _ => return None,
+    })
+}
+
+fn count(n: i64) -> SharedString {
+    if n > 0 { s(n.to_string()) } else { s("") }
 }
 
 fn role_rank(role: Option<&str>) -> usize {
@@ -231,6 +252,7 @@ impl Mail {
                 Act::Forward => w.invoke_forward(),
                 Act::MarkUnread => w.invoke_mark_unread(),
                 Act::Archive => w.invoke_archive(),
+                Act::Junk => w.invoke_junk(),
                 Act::Trash => w.invoke_trash(),
                 Act::AddToCalendar => w.invoke_add_to_calendar(),
                 other => {
@@ -265,24 +287,32 @@ impl Mail {
 
     /// Loads the accounts and their folders, then the list.
     pub fn refresh(self: &Rc<Self>) {
-        let done = self.later(|m: &Rc<Mail>, r: anyhow::Result<(Vec<Account>, Vec<FolderInfo>)>| match r {
-            Ok((accounts, folders)) => m.show_folders(accounts, folders),
+        let done = self.later(|m: &Rc<Mail>, r: anyhow::Result<(Vec<Account>, Vec<FolderInfo>, Vec<MailboxBadgeCounts>)>| match r {
+            Ok((accounts, folders, counts)) => m.show_folders(accounts, folders, counts),
             Err(e) => m.window.set_status_left(s(format!("{e}"))),
         });
         self.bridge.run(
             |core| async move {
                 let accounts = core.list_accounts().await?;
                 let folders = core.list_shown_folders(None).await?;
-                Ok((accounts, folders))
+                let counts = core.mailbox_badge_counts(MailGrouping::Messages).await.unwrap_or_default();
+                Ok((accounts, folders, counts))
             },
             done,
         );
     }
 
-    fn show_folders(self: &Rc<Self>, accounts: Vec<Account>, folders: Vec<FolderInfo>) {
+    fn show_folders(
+        self: &Rc<Self>,
+        accounts: Vec<Account>,
+        folders: Vec<FolderInfo>,
+        counts: Vec<MailboxBadgeCounts>,
+    ) {
         self.window.set_has_accounts(!accounts.is_empty());
+        let inbox_of = |account: i64| counts.iter().filter(|c| c.account_id == account).map(|c| c.inbox).sum::<i64>();
+        let all: i64 = accounts.iter().map(|a| inbox_of(a.id)).sum();
         let mut rows = vec![
-            SideRow { kind: 0, name: s("All inboxes"), icon: s("inbox"), tile: 0, ..Default::default() },
+            SideRow { kind: 0, name: s("All inboxes"), icon: s("inbox"), tile: 0, count: count(all), ..Default::default() },
             SideRow { kind: 0, name: s("Starred"), icon: s("star"), tile: 2, ..Default::default() },
         ];
         let mut places = vec![Place::AllInboxes, Place::Starred];
@@ -297,10 +327,10 @@ impl Mail {
                 let (icon, tile) = role_icon(f.role.as_deref().unwrap_or(""));
                 rows.push(SideRow {
                     kind: 0,
-                    name: s(&f.display_name),
+                    name: s(role_name(f.role.as_deref()).unwrap_or(&f.display_name)),
                     icon: s(icon),
                     tile,
-                    count: s(""),
+                    count: if f.role.as_deref() == Some("inbox") { count(inbox_of(a.id)) } else { s("") },
                     key: s(f.id.to_string()),
                 });
                 places.push(Place::Folder { account: a.id, folder: f.id });
@@ -316,7 +346,9 @@ impl Mail {
             let mut st = self.state.borrow_mut();
             st.places = places;
             st.accounts = accounts;
+            st.unread = all;
         }
+        self.idle_status();
         self.open_place(current);
     }
 
@@ -325,7 +357,7 @@ impl Mail {
         {
             let mut st = self.state.borrow_mut();
             st.place = Some(place.clone());
-            st.threads.clear();
+            st.mails.clear();
             st.next = None;
             st.loading = false;
         }
@@ -343,14 +375,14 @@ impl Mail {
     fn load_more(self: &Rc<Self>) {
         let (place, cursor) = {
             let mut st = self.state.borrow_mut();
-            let first = st.threads.is_empty();
+            let first = st.mails.is_empty();
             if st.loading || (!first && st.next.is_none()) {
                 return;
             }
             st.loading = true;
             (st.place.clone().unwrap_or(Place::AllInboxes), st.next)
         };
-        let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<ThreadPage>| {
+        let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<MessagePage>| {
             m.state.borrow_mut().loading = false;
             match r {
                 Ok(page) => m.add_page(page),
@@ -359,12 +391,12 @@ impl Mail {
         });
         self.bridge.run(
             move |core| async move {
-                let page = (cursor, PAGE);
+                let page = MessagePageRequest { cursor, limit: PAGE, order: ListOrder::NewestFirst };
                 Ok(match place {
-                    Place::AllInboxes => core.list_threads(View::Inbox, None, None, None, None, page).await?,
-                    Place::Starred => core.list_threads(View::Starred, None, None, None, None, page).await?,
+                    Place::AllInboxes => core.list_messages(View::Inbox, None, None, None, None, page).await?,
+                    Place::Starred => core.list_messages(View::Starred, None, None, None, None, page).await?,
                     Place::Folder { account, folder } => {
-                        core.list_threads(View::All, None, Some(account), None, Some(folder), page).await?
+                        core.list_messages(View::All, None, Some(account), None, Some(folder), page).await?
                     }
                 })
             },
@@ -372,66 +404,160 @@ impl Mail {
         );
     }
 
-    fn add_page(self: &Rc<Self>, page: ThreadPage) {
+    /// Reloads the first page after a sync and keeps the marked mail marked (and shown), wherever it moved to.
+    fn reload_list(self: &Rc<Self>) {
+        let (place, marked) = {
+            let mut st = self.state.borrow_mut();
+            if st.loading {
+                return;
+            }
+            st.loading = true;
+            (st.place.clone().unwrap_or(Place::AllInboxes), self.selected_thread_in(&st))
+        };
+        let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<MessagePage>| {
+            m.state.borrow_mut().loading = false;
+            match r {
+                Ok(page) => {
+                    m.state.borrow_mut().mails.clear();
+                    m.add_page(page);
+                    let index = marked.and_then(|id| m.state.borrow().mails.iter().position(|x| x.id == id));
+                    match index {
+                        Some(i) => m.window.set_message_current(i as i32),
+                        None if marked.is_some() => {
+                            m.window.set_message_current(-1);
+                            m.window.set_reader(Reader::default());
+                        }
+                        None => {}
+                    }
+                }
+                Err(e) => m.window.set_status_left(s(format!("{e}"))),
+            }
+        });
+        self.bridge.run(
+            move |core| async move {
+                let page = MessagePageRequest { cursor: None, limit: PAGE, order: ListOrder::NewestFirst };
+                Ok(match place {
+                    Place::AllInboxes => core.list_messages(View::Inbox, None, None, None, None, page).await?,
+                    Place::Starred => core.list_messages(View::Starred, None, None, None, None, page).await?,
+                    Place::Folder { account, folder } => {
+                        core.list_messages(View::All, None, Some(account), None, Some(folder), page).await?
+                    }
+                })
+            },
+            done,
+        );
+    }
+
+    fn selected_thread_in(&self, st: &State) -> Option<i64> {
+        let i = self.window.get_message_current();
+        if i < 0 { None } else { st.mails.get(i as usize).map(|m| m.id) }
+    }
+
+    fn add_page(self: &Rc<Self>, page: MessagePage) {
         let now = chrono::Local::now();
         let mut st = self.state.borrow_mut();
         st.next = page.next_cursor;
-        st.threads.extend(page.threads);
+        st.mails.extend(page.messages);
         let rows: Vec<MessageRow> = st
-            .threads
+            .mails
             .iter()
-            .map(|t| MessageRow {
-                sender: s(t.participants.first().map(display).unwrap_or_default()),
-                subject: s(if t.subject.is_empty() { "(no subject)" } else { &t.subject }),
-                preview: s(t.snippet.replace(['\n', '\r'], " ")),
-                when: s(when(t.last_message_at, now)),
-                unread: t.unread_count > 0,
-                mark: s(if t.has_attachments { "clip" } else if t.is_starred { "star" } else { "" }),
-                key: s(t.id.to_string()),
+            .map(|m| MessageRow {
+                sender: s(display(&m.from)),
+                subject: s(if m.subject.is_empty() { "(no subject)" } else { &m.subject }),
+                preview: s(m.snippet.replace(['\n', '\r'], " ")),
+                when: s(when(m.date, now)),
+                unread: !m.is_read,
+                mark: s(if m.has_attachments { "clip" } else if m.is_starred { "star" } else { "" }),
+                key: s(m.id.to_string()),
             })
             .collect();
-        let unread = st.threads.iter().filter(|t| t.unread_count > 0).count();
         drop(st);
         self.window.set_messages(model(rows));
+    }
+
+    /// The status bar's left side when nothing else is said: the unread mail in the inboxes, as the design shows.
+    fn idle_status(&self) {
+        let unread = self.state.borrow().unread;
         self.window.set_status_left(s(if unread == 0 { String::new() } else { format!("{unread} unread") }));
     }
 
+    /// Shows the mail of the marked row (one row per mail), and marks it read.
     fn open_thread(self: &Rc<Self>, index: usize) {
-        let Some(thread) = self.state.borrow().threads.get(index).cloned() else { return };
-        type Loaded = (ThreadDetail, Option<(InvitationCard, Option<Vec<u8>>)>);
+        let Some(mail) = self.state.borrow().mails.get(index).cloned() else { return };
+        type Loaded = (MessageDetail, Option<(InvitationCard, Option<Vec<u8>>)>);
         let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<Loaded>| match r {
-            Ok((detail, invitation)) => m.show_thread(detail, invitation),
+            Ok((detail, invitation)) => {
+                if !mail.is_read {
+                    m.mark_read_row(index);
+                }
+                m.show_thread(detail, invitation)
+            }
             Err(e) => m.window.set_status_left(s(format!("{e}"))),
         });
         self.bridge.run(
             move |core| async move {
-                let detail = core.get_thread(thread.id).await?;
-                let mut detail = detail;
-                if let Some(last) = detail.messages.last() {
-                    let full = core.get_body(last.id).await?;
-                    *detail.messages.last_mut().unwrap() = full;
-                }
-                if thread.unread_count > 0 {
+                let detail = core.get_body(mail.id).await?;
+                if !mail.is_read {
                     let _ = core
                         .perform_action(PerformActionArgs {
                             kind: ActionKind::MarkRead,
-                            target: ActionTarget::Threads(vec![thread.id]),
+                            target: ActionTarget::Messages(vec![mail.id]),
                             params: None,
                         })
                         .await;
                 }
-                let invitation = match detail.messages.last() {
-                    Some(last) => invitation_of(&core, last).await,
-                    None => None,
-                };
+                let invitation = invitation_of(&core, &detail).await;
                 Ok((detail, invitation))
             },
             done,
         );
     }
 
-    fn show_thread(self: &Rc<Self>, detail: ThreadDetail, invitation: Option<(InvitationCard, Option<Vec<u8>>)>) {
-        let Some(msg) = detail.messages.last().cloned() else { return };
+    /// The row's dot goes at once; the counts follow from the core.
+    fn mark_read_row(self: &Rc<Self>, index: usize) {
+        if let Some(mail) = self.state.borrow_mut().mails.get_mut(index) {
+            mail.is_read = true;
+        }
+        let rows = self.window.get_messages();
+        if let Some(mut row) = rows.row_data(index) {
+            row.unread = false;
+            rows.set_row_data(index, row);
+        }
+        self.recount();
+    }
+
+    /// Fetches the unread counts again for the folder list and the status bar.
+    fn recount(self: &Rc<Self>) {
+        let done = self.later(|m: &Rc<Mail>, r: anyhow::Result<Vec<MailboxBadgeCounts>>| {
+            let Ok(counts) = r else { return };
+            let (accounts, places) = {
+                let st = m.state.borrow();
+                (st.accounts.clone(), st.places.clone())
+            };
+            let inbox_of = |account: i64| counts.iter().filter(|c| c.account_id == account).map(|c| c.inbox).sum::<i64>();
+            let all: i64 = accounts.iter().map(|a| inbox_of(a.id)).sum();
+            let side = m.window.get_side();
+            for (i, place) in places.iter().enumerate() {
+                let Some(mut row) = side.row_data(i) else { continue };
+                let n = match place {
+                    Place::AllInboxes if i == 0 => Some(all),
+                    Place::Folder { account, .. } if row.icon.as_str() == "inbox" && row.tile == 5 => {
+                        Some(inbox_of(*account))
+                    }
+                    _ => None,
+                };
+                if let Some(n) = n {
+                    row.count = count(n);
+                    side.set_row_data(i, row);
+                }
+            }
+            m.state.borrow_mut().unread = all;
+            m.idle_status();
+        });
+        self.bridge.run(|core| async move { Ok(core.mailbox_badge_counts(MailGrouping::Messages).await?) }, done);
+    }
+
+    fn show_thread(self: &Rc<Self>, msg: MessageDetail, invitation: Option<(InvitationCard, Option<Vec<u8>>)>) {
         let now = chrono::Local::now();
         let to: Vec<String> = msg.to.iter().map(|a| a.email.clone()).collect();
         let name = display(&msg.from);
@@ -501,7 +627,7 @@ impl Mail {
         if i < 0 {
             return None;
         }
-        self.state.borrow().threads.get(i as usize).map(|t| t.id)
+        self.state.borrow().mails.get(i as usize).map(|m| m.id)
     }
 
     fn act(self: &Rc<Self>, kind: ActionKind) {
@@ -512,11 +638,12 @@ impl Mail {
             }
             let place = m.window.get_side_current() as usize;
             m.open_place(place);
+            m.recount();
         });
         self.bridge.run(
             move |core| async move {
                 Ok(core
-                    .perform_action(PerformActionArgs { kind, target: ActionTarget::Threads(vec![id]), params: None })
+                    .perform_action(PerformActionArgs { kind, target: ActionTarget::Messages(vec![id]), params: None })
                     .await?)
             },
             done,
@@ -529,21 +656,21 @@ impl Mail {
             self.open_place(place);
             return;
         }
-        let done = self.later(|m: &Rc<Mail>, r: anyhow::Result<Vec<ThreadSummary>>| match r {
-            Ok(threads) => {
+        let done = self.later(|m: &Rc<Mail>, r: anyhow::Result<MessageSearchPage>| match r {
+            Ok(page) => {
                 {
                     let mut st = m.state.borrow_mut();
-                    st.threads.clear();
+                    st.mails.clear();
                     st.next = None;
                 }
                 m.window.set_message_current(-1);
                 m.window.set_reader(Reader::default());
-                m.add_page(ThreadPage { threads, next_cursor: None });
+                m.add_page(MessagePage { messages: page.messages, next_cursor: None });
             }
             Err(e) => m.window.set_status_left(s(format!("{e}"))),
         });
         self.bridge.run(
-            move |core| async move { Ok(core.search(text, None, 100).await?) },
+            move |core| async move { Ok(core.search_messages_page(text, None, None, 100).await?) },
             done,
         );
     }
@@ -552,15 +679,12 @@ impl Mail {
         match event {
             CoreEvent::MailNew { .. } | CoreEvent::MailUpdated { .. } => {
                 let st = self.state.borrow();
-                let reload = st.threads.len() <= PAGE as usize;
+                let reload = st.mails.len() <= PAGE as usize;
                 drop(st);
                 if reload {
-                    let place = self.window.get_side_current() as usize;
-                    let shown = self.window.get_message_current();
-                    if shown < 0 {
-                        self.open_place(place);
-                    }
+                    self.reload_list();
                 }
+                self.recount();
                 self.window.set_status_right(s(format!("Synced {}", chrono::Local::now().format("%H:%M"))));
             }
             CoreEvent::AccountState { sync_error: Some(e), .. } => self.window.set_status_right(s(e)),

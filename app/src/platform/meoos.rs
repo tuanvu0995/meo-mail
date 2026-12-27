@@ -138,9 +138,13 @@ fn frame_edge(width: i32) -> i32 {
 /// An integer setting of the system (`ui.dark`, `ui.accent`), or `default`.
 pub fn setting(key: &str, default: i32) -> i32 {
     let key = c_text(key);
-    // SAFETY: A NUL-terminated key and a number.
-    let value = unsafe { call(SETTING_GET_INT, [key.as_ptr() as c_long, default.into(), 0, 0, 0, 0]) };
-    i32::try_from(value).unwrap_or(default)
+    // The kernel writes the value to the third argument and returns 0 or an error (proc/sys_c3.c).
+    let mut out = default;
+    // SAFETY: A NUL-terminated key, a number and a pointer to an int that lives across the call.
+    let r = unsafe {
+        call(SETTING_GET_INT, [key.as_ptr() as c_long, default.into(), &raw mut out as c_long, 0, 0, 0])
+    };
+    if r == 0 { out } else { default }
 }
 
 const HANDOFF_SEND: c_long = 0x1110;

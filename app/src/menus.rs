@@ -19,6 +19,7 @@ pub enum Act {
     AddSenderToContacts,
     MarkUnread,
     Archive,
+    Junk,
     Trash,
     Send,
     Attach,
@@ -82,6 +83,7 @@ pub fn main_window(handoff: bool) -> Vec<Line> {
         Line::Sep,
         item("Mark as unread", "Ctrl+U", Act::MarkUnread),
         item("Archive", "Ctrl+E", Act::Archive),
+        Line::Item { label: "Move to Junk", keys: "", act: Act::Junk, key: false, dimmed: false },
         Line::Item { label: "Move to Trash", keys: "Del", act: Act::Trash, key: false, dimmed: false },
     ]);
     lines.extend(tail().into_iter().skip(2));
