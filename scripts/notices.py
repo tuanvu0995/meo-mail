@@ -13,6 +13,14 @@ import json, os, re, subprocess, sys
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 target, features = sys.argv[1], sys.argv[2]
+# The commit this build is made from, named in NOTICES: MEO_MAIL_COMMIT (a build copy without .git), else git.
+commit = os.environ.get("MEO_MAIL_COMMIT") or subprocess.run(
+    ["git", "-C", root, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+if len(commit) != 40:
+    sys.exit("notices.py: unknown commit; set MEO_MAIL_COMMIT to the full commit hash")
+if not os.environ.get("MEO_MAIL_COMMIT") and subprocess.run(
+        ["git", "-C", root, "status", "--porcelain", "--untracked-files=no"], capture_output=True, text=True).stdout:
+    commit += " with changes not yet committed (a test build)"
 meta = json.loads(subprocess.run(
     ["cargo", "metadata", "--format-version", "1", "--locked", "--filter-platform", target,
      "--manifest-path", os.path.join(root, "app", "Cargo.toml"), "--no-default-features", "--features", features],
@@ -41,7 +49,7 @@ out.write("NOTICES of Mail (meo-mail) for MeoOS\n\n"
           "Mail's own code: Copyright 2026 Pixalab Team.\n"
           "Mail is free software under the GNU Affero General Public License, version 3 (AGPL-3.0-only).\n"
           "Its complete source, including the Flectar Mail core it is based on, is at\n"
-          "https://github.com/tuanvu0995/meo-mail (the commit is in the package's manifest).\n"
+          f"https://github.com/tuanvu0995/meo-mail. This build is commit {commit}.\n"
           "Mail is based on Flectar Mail; it is not made or supported by Flectar. Mail changes the Flectar Mail\n"
           "core: the changes are the patches in patches/ of that source, described in patches/README.md.\n\n"
           "This file holds the licences of Mail and of every part built into it.\n\n")
