@@ -1,0 +1,8 @@
+[package]
+name = "textfold"
+version = "0.1.0"
+edition = "2021"
+description = "Text without case and accents, for sorting and search (no_std, no OS calls)"
+
+[lib]
+crate-type = ["rlib"]

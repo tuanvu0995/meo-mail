@@ -1,0 +1,9 @@
+[package]
+name = "meo-mail"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+flectar-mail-core = { path = "../upstream/crates/flectar-mail-core", default-features = false }

@@ -1,0 +1,18 @@
+[package]
+name = "vcard"
+version = "0.1.0"
+edition = "2021"
+license = "AGPL-3.0-or-later"
+description = "The contacts of MeoOS: vCard files, search and address lookup (no_std; see docs/vcard.md)"
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = []
+# For programs with Rust's standard library: AddressBook::load reads a folder.
+std = []
+
+# No third-party code. textfold is this repository's: text without case and accents, no dependencies.
+[dependencies]
+textfold = { path = "../textfold" }

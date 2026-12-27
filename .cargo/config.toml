@@ -1,0 +1,3 @@
+# The same SQLite options upstream builds with (upstream .cargo/config.toml).
+[env]
+LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_PCACHE_INITSZ=0 -USQLITE_ENABLE_STAT4 -DSQLITE_DEFAULT_MEMSTATUS=0"

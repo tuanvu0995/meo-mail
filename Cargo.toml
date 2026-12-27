@@ -1,0 +1,31 @@
+[workspace]
+members = ["app"]
+resolver = "3"
+
+# The upstream core takes these from its workspace. Keep them equal to upstream's
+# own list (scripts/update-upstream.sh prints it).
+[workspace.dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util", "fs"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+chrono = { version = "0.4", features = ["serde"] }
+
+# The upstream patches that the core needs (upstream/patches/*/README.md).
+[patch.crates-io]
+jmap-client = { path = "upstream/crates/jmap-client" }
+web_atoms = { path = "upstream/crates/web_atoms" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "symbols"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
