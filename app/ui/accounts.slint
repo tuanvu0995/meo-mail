@@ -1,0 +1,147 @@
+// The Accounts window and the Add account dialog (design board "accounts").
+import { Theme } from "theme.slint";
+import { Label, Small, Button, Field, Segments, HSep } from "widgets.slint";
+
+export struct AccountRow {
+    address: string,
+    kind: string,          // IMAP, POP3, JMAP
+    name: string,
+    signature: string,
+    check: int,            // 0 push, 1 every 5 minutes, 2 by hand
+    remote-images: int,    // 0 ask, 1 always
+    notifications: int,    // 0 on, 1 off
+    key: string,
+}
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> label;
+    height: 24px;
+    Label { text: root.label; horizontal-stretch: 1; }
+    @children
+}
+
+export component AccountsWindow inherits Rectangle {
+    in property <[AccountRow]> accounts;
+    in-out property <int> current: 0;
+    callback add-account;
+    callback server-settings(string);
+    callback remove-account(string);
+    callback changed(string, string, string);   // account key, setting, value
+
+    background: Theme.bg;
+    HorizontalLayout {
+        Rectangle {
+            width: 209px;
+            background: Theme.surface;
+            Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+            VerticalLayout {
+                padding-top: 4px;
+                alignment: start;
+                for a[i] in root.accounts: Rectangle {
+                    width: 208px;
+                    height: 24px;
+                    background: i == root.current ? Theme.pick-bg : t.has-hover ? Theme.hover : transparent;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 8px;
+                        Label { text: a.address; horizontal-stretch: 1; color: i == root.current ? Theme.pick-fg : Theme.text; }
+                        Small { text: a.kind; color: i == root.current ? Theme.pick-fg : Theme.dim; }
+                    }
+                    t := TouchArea { clicked => { root.current = i; } }
+                }
+                HorizontalLayout {
+                    padding: 8px;
+                    alignment: start;
+                    Button { pad: 10px; text: "Add account"; clicked => { root.add-account(); } }
+                }
+            }
+        }
+        if root.accounts.length > 0: VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 8px;
+            padding-top: 6px;
+            alignment: start;
+            property <AccountRow> a: root.accounts[root.current];
+            SettingRow {
+                label: "Name";
+                Field { y: 2px; width: 200px; text: a.name; edited(t) => { root.changed(a.key, "name", t); } }
+            }
+            SettingRow {
+                label: "Signature";
+                Field { y: 2px; width: 200px; text: a.signature; edited(t) => { root.changed(a.key, "signature", t); } }
+            }
+            SettingRow {
+                label: "Check for mail";
+                Segments { y: 2px; items: ["Push", "5 min", "Manual"]; current: a.check; picked(i) => { root.changed(a.key, "check", i); } }
+            }
+            SettingRow {
+                label: "Remote images";
+                Segments { y: 2px; items: ["Ask", "Always"]; current: a.remote-images; picked(i) => { root.changed(a.key, "remote-images", i); } }
+            }
+            SettingRow {
+                label: "Notifications";
+                Segments { y: 2px; items: ["On", "Off"]; current: a.notifications; picked(i) => { root.changed(a.key, "notifications", i); } }
+            }
+            HSep { }
+            HorizontalLayout {
+                spacing: 4px;
+                alignment: end;
+                Button { pad: 10px; text: "Server settings"; clicked => { root.server-settings(a.key); } }
+                Button { pad: 10px; text: "Remove account"; danger: true; clicked => { root.remove-account(a.key); } }
+            }
+        }
+    }
+}
+
+component FormRow inherits HorizontalLayout {
+    in property <string> label;
+    height: 28px;
+    Label { text: root.label; horizontal-stretch: 1; }
+    @children
+}
+
+// "Add account": the address and the password; the server fields only when the servers were not found by
+// themselves or the user asked for them.
+export component AddAccount inherits Rectangle {
+    in-out property <string> email;
+    in-out property <string> password;
+    in property <string> error;
+    in property <bool> servers;
+    in property <bool> busy;
+    in-out property <string> imap-host;
+    in-out property <string> imap-port;
+    in-out property <string> smtp-host;
+    in-out property <string> smtp-port;
+    in-out property <string> user;
+    callback add;
+    callback cancel;
+    background: Theme.bg;
+    VerticalLayout {
+        padding: 8px;
+        padding-top: 6px;
+        alignment: start;
+        FormRow { label: "Email"; Field { y: 4px; width: 232px; text <=> root.email; placeholder: "name@example.com"; } }
+        FormRow { label: "Password"; Field { y: 4px; width: 232px; text <=> root.password; password: true; error: root.error != ""; accepted => { root.add(); } } }
+        if root.servers: VerticalLayout {
+            HSep { }
+            FormRow { label: "IMAP server"; Field { y: 4px; width: 232px; text <=> root.imap-host; } }
+            FormRow { label: "Port"; Field { y: 4px; width: 232px; text <=> root.imap-port; } }
+            FormRow { label: "SMTP server"; Field { y: 4px; width: 232px; text <=> root.smtp-host; } }
+            FormRow { label: "Port"; Field { y: 4px; width: 232px; text <=> root.smtp-port; } }
+            FormRow { label: "User name"; Field { y: 4px; width: 232px; text <=> root.user; } }
+        }
+        if root.error != "": HorizontalLayout {
+            height: 24px;
+            alignment: end;
+            Small { text: root.error; color: Theme.danger; }
+        }
+        HorizontalLayout {
+            padding-top: 8px;
+            spacing: 4px;
+            alignment: end;
+            Button { pad: 10px; text: "Cancel"; clicked => { root.cancel(); } }
+            Button { pad: 10px; text: "Add"; primary: true; enabled: !root.busy; clicked => { root.add(); } }
+        }
+    }
+}

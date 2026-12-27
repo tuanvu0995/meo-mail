@@ -5,5 +5,22 @@ edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
 
+[features]
+default = ["host"]
+# A window of the computer's own window system (winit), for working on Mail outside MeoOS.
+host = ["slint/backend-winit"]
+# The MeoOS window (platform/meoos.rs); built for *-unknown-linux-musl.
+meoos = []
+
 [dependencies]
 flectar-mail-core = { path = "../upstream/crates/flectar-mail-core", default-features = false }
+vcard = { path = "../meoos/vcard", features = ["std"] }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "renderer-software", "software-renderer-systemfonts", "software-renderer-path", "image-default-formats"] }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+png = "0.18"
+rand = "0.9"
+chrono = { workspace = true }
+
+[build-dependencies]
+slint-build = "=1.19.1"

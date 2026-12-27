@@ -1,0 +1,117 @@
+// Mail's windows. The system draws their frames and title bars; these are the insides.
+import "../fonts/JetBrainsMono-Regular.ttf";
+import "../fonts/JetBrainsMono-Bold.ttf";
+import { Theme } from "theme.slint";
+import { MainView, SideRow, MessageRow, Attachment, Invitation, Reader, AccountsWindow, AccountRow, AddAccount, ComposeView, Recipient, Suggestion } from "main.slint";
+export { Theme, SideRow, MessageRow, Attachment, Invitation, Reader, AccountRow, Recipient, Suggestion }
+
+export component MailWindow inherits Window {
+    in property <string> title-text: "All inboxes";
+    title: title-text;
+    preferred-width: 1150px;
+    preferred-height: 638px;
+    min-width: 640px;
+    min-height: 360px;
+    default-font-family: Theme.family;
+    default-font-size: Theme.body;
+    background: Theme.bg;
+    in-out property <[SideRow]> side <=> view.side;
+    in-out property <int> side-current <=> view.side-current;
+    in-out property <[MessageRow]> messages <=> view.messages;
+    in-out property <int> message-current <=> view.message-current;
+    in-out property <Reader> reader <=> view.reader;
+    in-out property <string> status-left <=> view.status-left;
+    in-out property <string> status-right <=> view.status-right;
+    in-out property <string> search-text <=> view.search-text;
+    in-out property <bool> has-accounts <=> view.has-accounts;
+    callback compose <=> view.compose;
+    callback reply <=> view.reply;
+    callback reply-all <=> view.reply-all;
+    callback forward <=> view.forward;
+    callback archive <=> view.archive;
+    callback junk <=> view.junk;
+    callback trash <=> view.trash;
+    callback search <=> view.search;
+    callback open-side <=> view.open-side;
+    callback open-message <=> view.open-message;
+    callback open-attachment <=> view.open-attachment;
+    callback save-all <=> view.save-all;
+    callback answer <=> view.answer;
+    callback add-to-calendar <=> view.add-to-calendar;
+    callback list-end <=> view.list-end;
+    callback add-account <=> view.add-account;
+    view := MainView { }
+}
+
+export component ComposeWindow inherits Window {
+    in property <string> title-text: "New message";
+    title: title-text;
+    preferred-width: 638px;
+    preferred-height: 455px;
+    min-width: 400px;
+    min-height: 300px;
+    default-font-family: Theme.family;
+    background: Theme.bg;
+    in-out property <[string]> from-addresses <=> view.from-addresses;
+    in-out property <int> from-current <=> view.from-current;
+    in-out property <[Recipient]> to <=> view.to;
+    in-out property <[Recipient]> cc <=> view.cc;
+    in-out property <string> to-typing <=> view.to-typing;
+    in-out property <string> cc-typing <=> view.cc-typing;
+    in-out property <string> subject <=> view.subject;
+    in-out property <string> body <=> view.body;
+    in-out property <string> quote <=> view.quote;
+    in-out property <[Attachment]> attachments <=> view.attachments;
+    in-out property <[Suggestion]> suggestions <=> view.suggestions;
+    in-out property <int> suggestion-current <=> view.suggestion-current;
+    in-out property <int> suggest-line <=> view.suggest-line;
+    in-out property <string> status-left <=> view.status-left;
+    in-out property <string> status-right <=> view.status-right;
+    in-out property <bool> sending <=> view.sending;
+    callback send <=> view.send;
+    callback attach <=> view.attach;
+    callback discard <=> view.discard;
+    callback typed <=> view.typed;
+    callback commit <=> view.commit;
+    callback remove <=> view.remove;
+    callback pick-suggestion <=> view.pick-suggestion;
+    callback pick-from <=> view.pick-from;
+    callback remove-attachment <=> view.remove-attachment;
+    callback changed <=> view.changed;
+    view := ComposeView { }
+}
+
+export component AccountsWin inherits Window {
+    title: "Accounts";
+    preferred-width: 638px;
+    preferred-height: 239px;
+    default-font-family: Theme.family;
+    background: Theme.bg;
+    in-out property <[AccountRow]> accounts <=> view.accounts;
+    in-out property <int> current <=> view.current;
+    callback add-account <=> view.add-account;
+    callback server-settings <=> view.server-settings;
+    callback remove-account <=> view.remove-account;
+    callback changed <=> view.changed;
+    view := AccountsWindow { }
+}
+
+export component AddAccountWin inherits Window {
+    title: "Add account";
+    preferred-width: 358px;
+    default-font-family: Theme.family;
+    background: Theme.bg;
+    in-out property <string> email <=> view.email;
+    in-out property <string> password <=> view.password;
+    in-out property <string> error <=> view.error;
+    in-out property <bool> servers <=> view.servers;
+    in-out property <bool> busy <=> view.busy;
+    in-out property <string> imap-host <=> view.imap-host;
+    in-out property <string> imap-port <=> view.imap-port;
+    in-out property <string> smtp-host <=> view.smtp-host;
+    in-out property <string> smtp-port <=> view.smtp-port;
+    in-out property <string> user <=> view.user;
+    callback add <=> view.add;
+    callback cancel <=> view.cancel;
+    view := AddAccount { }
+}

@@ -1,0 +1,266 @@
+// The small parts the screens are made of, as the MeoOS design system draws them.
+import { Theme, Icon } from "theme.slint";
+
+export struct Attachment {
+    name: string,
+    size: string,
+    key: string,
+}
+
+
+export component Label inherits Text {
+    font-family: Theme.family;
+    font-size: Theme.body; letter-spacing: Theme.body-spacing;
+    color: Theme.text;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component Small inherits Text {
+    font-family: Theme.family;
+    font-size: Theme.small; letter-spacing: Theme.small-spacing;
+    color: Theme.dim;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+// A button of the toolbar or a dialog: text, an optional icon, primary in the accent.
+export component Button inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> primary;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    in property <length> pad: 10px;
+    callback clicked;
+    horizontal-stretch: 0;
+    height: 20px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: touch.pressed ? (primary ? Theme.accent-pressed : Theme.text) : primary ? Theme.accent : Theme.line;
+    background: primary ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
+        : touch.has-hover ? Theme.hover : Theme.surface;
+    opacity: enabled ? 1 : 0.5;
+    HorizontalLayout {
+        // The padding is inside the 1 px border, as the design's boxes.
+        padding-left: pad + 1px;
+        padding-right: pad + 1px;
+        spacing: 6px;
+        alignment: center;
+        if icon != "": Icon {
+            y: (parent.height - self.height) / 2;
+            name: icon;
+            color: primary ? Theme.on-accent : Theme.text;
+        }
+        Text {
+            text: root.text;
+            font-family: Theme.family;
+            font-size: Theme.small; letter-spacing: Theme.small-spacing;
+            vertical-alignment: center;
+            color: primary ? Theme.on-accent : danger ? Theme.danger : Theme.text;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A square button that shows only an icon.
+export component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <string> tip;
+    callback clicked;
+    width: 22px;
+    height: 20px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: touch.pressed ? Theme.text : Theme.line;
+    background: touch.has-hover ? Theme.hover : Theme.surface;
+    Icon { name: root.icon; }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+export component VSep inherits Rectangle {
+    width: 9px;
+    height: 16px;
+    Rectangle { x: 4px; width: 1px; background: Theme.line; }
+}
+
+export component HSep inherits Rectangle {
+    height: 9px;
+    Rectangle { y: 4px; height: 1px; background: Theme.line; }
+}
+
+// A one-line text field.
+export component Field inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> password;
+    in property <bool> error;
+    callback accepted(string);
+    callback edited(string);
+    height: 20px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: error ? Theme.red : input.has-focus ? Theme.accent : Theme.line;
+    background: Theme.bg;
+    clip: true;
+    forward-focus: input;
+    Text {
+        x: 9px;
+        width: parent.width - 18px;
+        visible: root.text == "";
+        text: root.placeholder;
+        font-family: Theme.family;
+        font-size: Theme.small; letter-spacing: Theme.small-spacing;
+        color: Theme.dim;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+    input := TextInput {
+        x: 9px;
+        width: parent.width - 18px;
+        text <=> root.text;
+        font-family: Theme.family;
+        font-size: Theme.small; letter-spacing: Theme.small-spacing;
+        color: Theme.text;
+        vertical-alignment: center;
+        single-line: true;
+        input-type: root.password ? InputType.password : InputType.text;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.on-accent;
+        accepted => { root.accepted(self.text); }
+        edited => { root.edited(self.text); }
+    }
+}
+
+// A row of choices, one picked (the "Push / 5 min / Manual" control).
+export component Segments inherits Rectangle {
+    in property <[string]> items;
+    in-out property <int> current;
+    callback picked(int);
+    height: 20px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.surface;
+    clip: true;
+    HorizontalLayout {
+        for item[i] in root.items: Rectangle {
+            background: i == root.current ? Theme.accent : t.has-hover ? Theme.hover : transparent;
+            HorizontalLayout {
+                padding-left: 10px;
+                padding-right: 10px;
+                Text {
+                    text: item;
+                    font-family: Theme.family;
+                    font-size: Theme.small; letter-spacing: Theme.small-spacing;
+                    vertical-alignment: center;
+                    color: i == root.current ? Theme.on-accent : Theme.text;
+                }
+            }
+            if i > 0: Rectangle { x: 0; width: 1px; background: Theme.line; }
+            t := TouchArea { clicked => { root.current = i; root.picked(i); } }
+        }
+    }
+}
+
+// The coloured square with an icon in front of a folder or an app.
+export component Tile inherits Rectangle {
+    in property <color> tint;
+    in property <string> icon;
+    width: 16px;
+    height: 16px;
+    background: root.tint;
+    Icon { name: root.icon; color: Theme.on-accent; }
+}
+
+// A person's initials on their colour.
+export component Avatar inherits Rectangle {
+    in property <string> initials;
+    in property <color> tint;
+    width: 32px;
+    height: 32px;
+    border-radius: 4px;
+    background: root.tint;
+    Text {
+        text: root.initials;
+        font-family: Theme.family;
+        font-size: Theme.small; letter-spacing: Theme.small-spacing;
+        font-weight: 700;
+        color: Theme.on-accent;
+    }
+}
+
+// The scroll bar: an 8 px track that keeps 8 px free at the top and the bottom.
+export component ScrollBar inherits Rectangle {
+    in property <length> content;
+    in property <length> view;
+    in-out property <length> offset;
+    width: 8px;
+    visible: content > view;
+    property <length> track: self.height - 16px;
+    property <length> thumb: max(16px, track * view / max(content, 1px));
+    Rectangle {
+        y: 8px + (track - thumb) * (-offset) / max(content - view, 1px);
+        height: thumb;
+        x: 2px;
+        width: 4px;
+        border-radius: 2px;
+        background: drag.pressed ? Theme.dim : Theme.line;
+        drag := TouchArea {
+            property <length> start;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.down { self.start = root.offset; }
+            }
+            moved => {
+                root.offset = max(min(0px, self.start - (self.mouse-y - self.pressed-y) * (root.content - root.view) / max(root.track - root.thumb, 1px)), root.view - root.content);
+            }
+        }
+    }
+}
+
+// A chip with a file's name and size.
+export component AttachmentChip inherits Rectangle {
+    in property <string> name;
+    in property <string> size;
+    callback clicked;
+    horizontal-stretch: 0;
+    height: 26px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: t.pressed ? Theme.text : Theme.line;
+    background: t.has-hover ? Theme.hover : Theme.surface;
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        Icon { y: (parent.height - self.height) / 2; name: "clip"; }
+        Text { text: root.name; font-family: Theme.family; font-size: Theme.small; letter-spacing: Theme.small-spacing; color: Theme.text; vertical-alignment: center; }
+        Text { text: root.size; font-family: Theme.family; font-size: Theme.small; letter-spacing: Theme.small-spacing; color: Theme.dim; vertical-alignment: center; }
+    }
+    t := TouchArea { clicked => { root.clicked(); } }
+}
+
+// The app icon of Calendar (32 px), as the design draws it on the invitation card. An app icon is a picture,
+// not part of the theme, so its colours are its own.
+export component CalendarIcon inherits Rectangle {
+    width: 32px;
+    height: 32px;
+    border-radius: 6px;
+    clip: true;
+    background: #F5F7FA;
+    Rectangle { y: 0; height: 10px; background: #EF5B5B; }
+    Rectangle { y: 10px; height: 1px; background: #F4AAAB; }
+    for d[i] in [
+        { x: 6px, y: 14px, red: false }, { x: 14px, y: 14px, red: false }, { x: 21px, y: 14px, red: false },
+        { x: 6px, y: 20px, red: false }, { x: 14px, y: 20px, red: true }, { x: 21px, y: 20px, red: false },
+    ]: Rectangle {
+        x: d.x;
+        y: d.y;
+        width: 4px;
+        height: 4px;
+        background: d.red ? #EF5B5B : #A9B4C6;
+    }
+}

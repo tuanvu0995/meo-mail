@@ -1,0 +1,275 @@
+// The compose window (design board "compose").
+import { Theme, Icon } from "theme.slint";
+import { Label, Small, Button, IconButton, VSep, Field, AttachmentChip, Attachment } from "widgets.slint";
+
+export struct Recipient {
+    name: string,
+    address: string,
+}
+
+export struct Suggestion {
+    name: string,
+    address: string,
+}
+
+component FieldRow inherits Rectangle {
+    in property <string> label;
+    min-height: 29px;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        padding-bottom: 1px;
+        spacing: 8px;
+        Small { width: 56px; text: root.label; }
+        @children
+    }
+}
+
+component PersonChip inherits Rectangle {
+    in property <string> text;
+    callback remove;
+    horizontal-stretch: 0;
+    height: 22px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.surface;
+    HorizontalLayout {
+        padding-left: 6px;
+        padding-right: 6px;
+        spacing: 6px;
+        Text { text: root.text; font-family: Theme.family; font-size: Theme.small; letter-spacing: Theme.small-spacing; color: Theme.text; vertical-alignment: center; }
+        Rectangle {
+            width: 8px;
+            Icon { y: (parent.height - 8px) / 2; size: 8px; name: "close"; color: Theme.dim; }
+            TouchArea { clicked => { root.remove(); } }
+        }
+    }
+}
+
+// The addresses of one line (To, Cc): chips, then a field for the next address.
+component AddressLine inherits HorizontalLayout {
+    in property <[Recipient]> people;
+    in-out property <string> typing;
+    callback remove(int);
+    callback typed(string);
+    callback commit(string);
+    spacing: 8px;
+    for p[i] in people: PersonChip {
+        y: 3px;
+        text: p.name != "" ? p.name : p.address;
+        remove => { root.remove(i); }
+    }
+    TextInput {
+        horizontal-stretch: 1;
+        text <=> root.typing;
+        font-family: Theme.family;
+        font-size: Theme.body; letter-spacing: Theme.body-spacing;
+        color: Theme.text;
+        vertical-alignment: center;
+        single-line: true;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.on-accent;
+        edited => { root.typed(self.text); }
+        accepted => { root.commit(self.text); }
+    }
+}
+
+export component ComposeView inherits Rectangle {
+    in property <[string]> from-addresses;
+    in-out property <int> from-current;
+    in property <[Recipient]> to;
+    in property <[Recipient]> cc;
+    in-out property <string> to-typing;
+    in-out property <string> cc-typing;
+    in-out property <string> subject;
+    in-out property <string> body;
+    in property <string> quote;
+    in property <[Attachment]> attachments;
+    in property <[Suggestion]> suggestions;
+    in-out property <int> suggestion-current;
+    in property <int> suggest-line;   // 0 To, 1 Cc
+    in property <string> status-left;
+    in property <string> status-right: "Plain text";
+    in property <bool> sending;
+
+    callback send;
+    callback attach;
+    callback discard;
+    callback typed(int, string);
+    callback commit(int, string);
+    callback remove(int, int);
+    callback pick-suggestion(int);
+    callback pick-from;
+    callback remove-attachment(string);
+    callback changed;
+
+    background: Theme.bg;
+    VerticalLayout {
+        Rectangle {
+            height: 29px;
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-bottom: 1px;
+                spacing: 4px;
+                Button { y: 4px; pad: 8px; text: "Send"; icon: "sent"; primary: true; enabled: !root.sending; clicked => { root.send(); } }
+                VSep { y: 6px; }
+                Button { y: 4px; pad: 8px; text: "Attach"; icon: "clip"; clicked => { root.attach(); } }
+                Rectangle { horizontal-stretch: 1; }
+                IconButton { y: 4px; icon: "bin"; tip: "Discard"; clicked => { root.discard(); } }
+            }
+        }
+        FieldRow {
+            label: "From";
+            Rectangle {
+                y: 4px;
+                height: 20px;
+                width: from-text.preferred-width + 16px + 6px + 12px;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: Theme.line;
+                background: from-touch.has-hover ? Theme.hover : Theme.surface;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    from-text := Text {
+                        text: root.from-addresses.length > 0 ? root.from-addresses[root.from-current] : "";
+                        font-family: Theme.family;
+                        font-size: Theme.small; letter-spacing: Theme.small-spacing;
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    Icon { y: 4px; size: 12px; name: "chevron"; }
+                }
+                from-touch := TouchArea { clicked => { root.pick-from(); } }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        FieldRow {
+            label: "To";
+            AddressLine {
+                people: root.to;
+                typing <=> root.to-typing;
+                remove(i) => { root.remove(0, i); }
+                typed(t) => { root.typed(0, t); }
+                commit(t) => { root.commit(0, t); }
+            }
+        }
+        FieldRow {
+            label: "Cc";
+            AddressLine {
+                people: root.cc;
+                typing <=> root.cc-typing;
+                remove(i) => { root.remove(1, i); }
+                typed(t) => { root.typed(1, t); }
+                commit(t) => { root.commit(1, t); }
+            }
+        }
+        FieldRow {
+            label: "Subject";
+            TextInput {
+                text <=> root.subject;
+                font-family: Theme.family;
+                font-size: Theme.body; letter-spacing: Theme.body-spacing;
+                color: Theme.text;
+                vertical-alignment: center;
+                single-line: true;
+                selection-background-color: Theme.accent;
+                selection-foreground-color: Theme.on-accent;
+                edited => { root.changed(); }
+            }
+        }
+        Flickable {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding: 8px;
+                spacing: 12px;
+                alignment: start;
+                TextInput {
+                    text <=> root.body;
+                    wrap: word-wrap;
+                    line-height-factor: 1.165;
+                    single-line: false;
+                    font-family: Theme.family;
+                    font-size: Theme.body; letter-spacing: Theme.body-spacing;
+                    color: Theme.text;
+                    selection-background-color: Theme.accent;
+                    selection-foreground-color: Theme.on-accent;
+                    edited => { root.changed(); }
+                }
+                if root.quote != "": HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle { width: 2px; background: Theme.line; }
+                    Text {
+                        text: root.quote;
+                        wrap: word-wrap;
+                        line-height-factor: 1.165;
+                        font-family: Theme.family;
+                        font-size: Theme.body; letter-spacing: Theme.body-spacing;
+                        color: Theme.dim;
+                    }
+                }
+            }
+        }
+        if root.attachments.length > 0: Rectangle {
+            Rectangle { y: 0; height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding-top: 6px;
+                padding-bottom: 6px;
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 6px;
+                alignment: start;
+                for a in root.attachments: AttachmentChip {
+                    name: a.name;
+                    size: a.size;
+                    clicked => { root.remove-attachment(a.key); }
+                }
+            }
+        }
+        Rectangle {
+            height: 21px;
+            background: Theme.surface;
+            Rectangle { y: 0; height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding-top: 1px;
+                padding-left: 8px;
+                padding-right: 8px;
+                Small { text: root.status-left; horizontal-stretch: 1; }
+                Small { text: root.status-right; }
+            }
+        }
+    }
+    // Address suggestions under the line being typed.
+    if root.suggestions.length > 0: Rectangle {
+        x: 166px;
+        y: root.suggest-line == 0 ? 88px : 117px;
+        width: 312px;
+        height: root.suggestions.length * 24px + 8px + 1px;
+        background: Theme.bar;
+        border-width: 1px;
+        border-color: Theme.line;
+        VerticalLayout {
+            padding-top: 4px;
+            padding-bottom: 4px;
+            padding-left: 1px;
+            padding-right: 1px;
+            for s[i] in root.suggestions: Rectangle {
+                height: 24px;
+                background: i == root.suggestion-current ? Theme.pick-bg : st.has-hover ? Theme.hover : transparent;
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 12px;
+                    Label { text: s.name; horizontal-stretch: 0; color: i == root.suggestion-current ? Theme.pick-fg : Theme.text; }
+                    Small { text: s.address; horizontal-stretch: 1; color: i == root.suggestion-current ? Theme.pick-fg : Theme.dim; }
+                }
+                st := TouchArea { clicked => { root.pick-suggestion(i); } }
+            }
+        }
+    }
+}

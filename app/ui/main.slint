@@ -1,0 +1,379 @@
+// The main window: toolbar, folders, the message list, the open message and the status bar
+// (design board "inbox" and "invite"). Menus are the system's top bar; the Rust side gives them.
+import { Theme, Icon } from "theme.slint";
+import { Label, Small, Button, IconButton, VSep, HSep, Field, Tile, Avatar, ScrollBar, AttachmentChip, CalendarIcon, Attachment } from "widgets.slint";
+import { AccountsWindow, AccountRow, AddAccount } from "accounts.slint";
+import { ComposeView, Recipient, Suggestion } from "compose.slint";
+export { Attachment }
+export { AccountsWindow, AccountRow, AddAccount, ComposeView, Recipient, Suggestion }
+
+export struct SideRow {
+    kind: int,        // 0 folder, 1 account heading, 2 separator
+    name: string,
+    icon: string,
+    tile: int,        // Theme.tile index
+    count: string,
+    key: string,      // what the Rust side opens
+}
+
+export struct MessageRow {
+    sender: string,
+    subject: string,
+    preview: string,
+    when: string,
+    unread: bool,
+    mark: string,     // "", "clip" or "star"
+    key: string,
+}
+
+
+export struct Invitation {
+    shown: bool,
+    title: string,
+    when: string,
+    answered: string,
+}
+
+export struct Reader {
+    shown: bool,
+    subject: string,
+    sender: string,
+    address: string,
+    to: string,
+    when: string,
+    initials: string,
+    tile: int,
+    paragraphs: [string],
+    attachments: [Attachment],
+    invitation: Invitation,
+}
+
+component ToolButton inherits Button { pad: 8px; }
+
+component SideItem inherits Rectangle {
+    in property <SideRow> item;
+    in property <bool> selected;
+    callback clicked;
+    height: item.kind == 0 ? 24px : item.kind == 1 ? 20px : 9px;
+    background: item.kind == 0 && selected ? Theme.pick-bg : item.kind == 0 && t.has-hover ? Theme.hover : transparent;
+    if item.kind == 0: HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        Tile { y: 4px; tint: Theme.tile(item.tile); icon: item.icon; }
+        Label { text: item.name; color: selected ? Theme.pick-fg : Theme.text; horizontal-stretch: 1; }
+        Small { text: item.count; color: selected ? Theme.pick-fg : Theme.dim; }
+    }
+    if item.kind == 1: Small {
+        x: 8px;
+        y: 0px;
+        height: 20px;
+        width: parent.width - 16px;
+        text: item.name;
+    }
+    if item.kind == 2: Rectangle { y: 4px; height: 1px; background: Theme.line; }
+    t := TouchArea { enabled: item.kind == 0; clicked => { root.clicked(); } }
+}
+
+component MessageItem inherits Rectangle {
+    in property <MessageRow> item;
+    in property <bool> selected;
+    callback clicked;
+    height: 60px;
+    background: selected ? Theme.pick-bg : t.has-hover ? Theme.hover : transparent;
+    property <color> fg: selected ? Theme.pick-fg : Theme.text;
+    property <color> sub: selected ? Theme.pick-fg : Theme.dim;
+    VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        HorizontalLayout {
+            height: 20px;
+            spacing: 6px;
+            if item.unread: Rectangle {
+                width: 6px;
+                Rectangle {
+                    y: 7px;
+                    height: 6px;
+                    border-radius: 3px;
+                    background: selected ? Theme.pick-fg : Theme.accent-text;
+                }
+            }
+            Label { text: item.sender; color: fg; font-weight: item.unread ? 700 : 400; horizontal-stretch: 1; }
+            Small { text: item.when; color: sub; }
+        }
+        HorizontalLayout {
+            height: 20px;
+            spacing: 6px;
+            Label { text: item.subject; color: fg; font-weight: item.unread ? 700 : 400; horizontal-stretch: 1; }
+            if item.mark != "": Icon { y: 5px; name: item.mark; color: fg; }
+        }
+        Small { height: 18px; text: item.preview; color: sub; }
+    }
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+    t := TouchArea { clicked => { root.clicked(); } }
+}
+
+component InvitationCard inherits Rectangle {
+    in property <Invitation> invite;
+    callback answer(string);
+    callback add-to-calendar;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.surface;
+    VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        HorizontalLayout {
+            spacing: 8px;
+            CalendarIcon { y: 4px; }
+            VerticalLayout {
+                Label { height: 20px; text: invite.title; font-weight: 700; }
+                Small { height: 20px; text: invite.when; }
+            }
+        }
+        HorizontalLayout {
+            spacing: 4px;
+            Button { text: "Accept"; primary: invite.answered == "" || invite.answered == "accepted"; clicked => { root.answer("accepted"); } }
+            Button { text: "Maybe"; clicked => { root.answer("tentative"); } }
+            Button { text: "Decline"; clicked => { root.answer("declined"); } }
+            Rectangle { horizontal-stretch: 1; }
+            Button { text: "Add to Calendar"; clicked => { root.add-to-calendar(); } }
+        }
+    }
+}
+
+component ReaderView inherits Rectangle {
+    in property <Reader> reader;
+    callback open-attachment(string);
+    callback save-all;
+    callback answer(string);
+    callback add-to-calendar;
+    background: Theme.bg;
+    if reader.shown: VerticalLayout {
+        // The header
+        Rectangle {
+            VerticalLayout {
+                padding-top: 6px;
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-bottom: 8px;
+                Rectangle {
+                    height: 24px;
+                    Label { y: 0; height: 20px; text: reader.subject; font-weight: 700; }
+                }
+                HorizontalLayout {
+                    padding-top: 4px;
+                    spacing: 8px;
+                    Avatar { initials: reader.initials; tint: Theme.tile(reader.tile); }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            height: 16px;
+                            spacing: 8px;
+                            Label { text: reader.sender; horizontal-stretch: 0; }
+                            Label { text: "<" + reader.address + ">"; color: Theme.dim; horizontal-stretch: 1; }
+                        }
+                        Small { height: 16px; text: "To " + reader.to; }
+                    }
+                    Small { text: reader.when; vertical-alignment: center; }
+                }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+        }
+        if reader.invitation.shown: Rectangle {
+            VerticalLayout {
+                padding: 8px;
+                padding-bottom: 0;
+                InvitationCard {
+                    invite: reader.invitation;
+                    answer(a) => { root.answer(a); }
+                    add-to-calendar => { root.add-to-calendar(); }
+                }
+            }
+        }
+        // The body
+        body := Flickable {
+            vertical-stretch: 1;
+            VerticalLayout {
+                padding-top: 12px;
+                padding-left: 8px;
+                padding-right: 16px;
+                padding-bottom: 12px;
+                spacing: 12px;
+                alignment: start;
+                for p in reader.paragraphs: Text {
+                    text: p;
+                    wrap: word-wrap;
+                    line-height-factor: 1.165;
+                    font-family: Theme.family;
+                    font-size: Theme.body; letter-spacing: Theme.body-spacing;
+                    color: Theme.text;
+                }
+            }
+        }
+        if reader.attachments.length > 0: Rectangle {
+            Rectangle { y: 0; height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding-top: 6px;
+                padding-bottom: 6px;
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 6px;
+                for a in reader.attachments: AttachmentChip {
+                    name: a.name;
+                    size: a.size;
+                    clicked => { root.open-attachment(a.key); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Button { y: 3px; pad: 10px; text: "Save all"; clicked => { root.save-all(); } }
+            }
+        }
+    }
+}
+
+export component MainView inherits Rectangle {
+    in property <[SideRow]> side;
+    in-out property <int> side-current: 0;
+    in property <[MessageRow]> messages;
+    in-out property <int> message-current: -1;
+    in property <Reader> reader;
+    in property <string> status-left;
+    in property <string> status-right;
+    in-out property <string> search-text;
+    in property <bool> has-accounts: true;
+
+    callback compose;
+    callback reply;
+    callback reply-all;
+    callback forward;
+    callback archive;
+    callback junk;
+    callback trash;
+    callback search(string);
+    callback open-side(int, string);
+    callback open-message(int, string);
+    callback open-attachment(string);
+    callback save-all;
+    callback answer(string);
+    callback add-to-calendar;
+    callback list-end;
+    callback add-account;
+
+    background: Theme.bg;
+    VerticalLayout {
+        // Toolbar
+        Rectangle {
+            height: 29px;
+            HorizontalLayout {
+                padding-left: 8px;
+                padding-right: 8px;
+                padding-bottom: 1px;
+                spacing: 4px;
+                alignment: stretch;
+                ToolButton { y: 4px; text: "Compose"; icon: "compose"; primary: true; clicked => { root.compose(); } }
+                VSep { y: 6px; }
+                ToolButton { y: 4px; text: "Reply"; icon: "reply"; enabled: reader.shown; clicked => { root.reply(); } }
+                ToolButton { y: 4px; text: "Reply all"; icon: "replyall"; enabled: reader.shown; clicked => { root.reply-all(); } }
+                ToolButton { y: 4px; text: "Forward"; icon: "forward"; enabled: reader.shown; clicked => { root.forward(); } }
+                VSep { y: 6px; }
+                IconButton { y: 4px; icon: "archive"; tip: "Archive"; clicked => { root.archive(); } }
+                IconButton { y: 4px; icon: "junk"; tip: "Junk"; clicked => { root.junk(); } }
+                IconButton { y: 4px; icon: "bin"; tip: "Move to Trash"; clicked => { root.trash(); } }
+                Rectangle { horizontal-stretch: 1; }
+                Field {
+                    y: 4px;
+                    width: 200px;
+                    placeholder: "Search all mail";
+                    text <=> root.search-text;
+                    accepted(t) => { root.search(t); }
+                }
+            }
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+        }
+        HorizontalLayout {
+            vertical-stretch: 1;
+            // Folders
+            Rectangle {
+                width: 185px;
+                background: Theme.surface;
+                Flickable {
+                    width: 184px;
+                    x: 0;
+                    VerticalLayout {
+                        padding-top: 4px;
+                        padding-bottom: 4px;
+                        alignment: start;
+                        for r[i] in root.side: SideItem {
+                            item: r;
+                            selected: i == root.side-current;
+                            clicked => { root.side-current = i; root.open-side(i, r.key); }
+                        }
+                    }
+                }
+                Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+            }
+            // The list
+            Rectangle {
+                width: 297px;
+                list := Flickable {
+                    width: 296px;
+                    x: 0;
+                    content-height: root.messages.length * 60px;
+                    flicked => {
+                        if -self.content-y + self.height >= self.content-height - 120px { root.list-end(); }
+                    }
+                    for m[i] in root.messages: MessageItem {
+                        y: i * 60px;
+                        width: 296px;
+                        item: m;
+                        selected: i == root.message-current;
+                        clicked => { root.message-current = i; root.open-message(i, m.key); }
+                    }
+                }
+                ScrollBar {
+                    x: 288px;
+                    height: parent.height;
+                    content: list.content-height;
+                    view: list.height;
+                    offset <=> list.content-y;
+                }
+                Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
+            }
+            ReaderView {
+                horizontal-stretch: 1;
+                reader: root.reader;
+                open-attachment(k) => { root.open-attachment(k); }
+                save-all => { root.save-all(); }
+                answer(a) => { root.answer(a); }
+                add-to-calendar => { root.add-to-calendar(); }
+            }
+        }
+        // Status bar
+        Rectangle {
+            height: 21px;
+            background: Theme.surface;
+            Rectangle { y: 0; height: 1px; background: Theme.line; }
+            HorizontalLayout {
+                padding-top: 1px;
+                padding-left: 8px;
+                padding-right: 8px;
+                Small { text: root.status-left; horizontal-stretch: 1; }
+                Small { text: root.status-right; }
+            }
+        }
+    }
+    if !root.has-accounts: Rectangle {
+        background: Theme.bg;
+        VerticalLayout {
+            alignment: center;
+            spacing: 8px;
+            HorizontalLayout { alignment: center; Image { width: 64px; height: 64px; source: @image-url("mail-icon.svg"); } }
+            Label { text: "No accounts"; horizontal-alignment: center; font-weight: 700; }
+            HorizontalLayout {
+                alignment: center;
+                Button { pad: 10px; text: "Add account"; primary: true; clicked => { root.add-account(); } }
+            }
+        }
+    }
+}

@@ -1,0 +1,101 @@
+// The colours, fonts and icons of the MeoOS design system (docs/design-system.md of MeoOS). The Rust side sets
+// the colours from meoos/theme_tokens.rs and the user's theme; nothing in the screens names a colour itself.
+
+export global Theme {
+    in property <color> bg: #F2EFE6;
+    in property <color> surface: #E8E4D8;
+    in property <color> bar: #EBE7DB;
+    in property <color> line: #C2BBA8;
+    in property <color> text: #3B4252;
+    in property <color> dim: #505A6B;
+    in property <color> hover: #DCD6C6;
+    in property <color> on-accent: #2E3440;
+    in property <color> danger: #A2434D;
+    // The accent the user picked, and the same hue made readable as text on bg.
+    in property <color> accent: #C98FB0;
+    in property <color> accent-text: #8C4A70;
+    in property <color> accent-hover: #BD7FA2;
+    in property <color> accent-pressed: #AB6E92;
+    // The fixed tile colours of the design.
+    in property <color> pink: #C98FB0;
+    in property <color> teal: #8FBCBB;
+    in property <color> yellow: #EBCB8B;
+    in property <color> red: #BF616A;
+    in property <color> green: #A3BE8C;
+    in property <color> blue: #81A1C1;
+    // The window has the focus: selections are drawn in the accent, else in the line colour.
+    in property <bool> active: true;
+
+    out property <length> body: 13px;
+    out property <length> small: 12px;
+    out property <length> large: 26px;
+    // JetBrains Mono drawn on whole-pixel cells, as MeoOS's own text: 8 px body, 7 px small, 16 px large.
+    out property <length> body-spacing: 0.2px;
+    out property <length> small-spacing: -0.2px;
+    out property <length> large-spacing: 0.4px;
+    out property <string> family: "JetBrains Mono";
+
+    out property <color> pick-bg: active ? accent : line;
+    out property <color> pick-fg: active ? on-accent : text;
+
+    public pure function tile(index: int) -> color {
+        if index == 0 { return pink; }
+        if index == 1 { return teal; }
+        if index == 2 { return yellow; }
+        if index == 3 { return red; }
+        if index == 4 { return green; }
+        return blue;
+    }
+}
+
+// Line icons drawn on a 12 x 12 grid with a 1.4 stroke, as the design's.
+export global Icons {
+    out property <string> compose: "M9 1.5L10.5 3 5.5 8 3.5 8.5 4 6.5z M9.5 7v3.5h-8v-8H5";
+    out property <string> reply: "M5 3L2 6l3 3 M2 6h5a3 3 0 0 1 3 3v1";
+    out property <string> replyall: "M4 3L1 6l3 3M7 3L4 6l3 3 M4 6h4a3 3 0 0 1 3 3v1";
+    out property <string> forward: "M7 3l3 3-3 3 M10 6H5a3 3 0 0 0-3 3v1";
+    out property <string> archive: "M1.5 2.5h9v2.5h-9zM2.5 5v5h7V5M4.5 7h3";
+    out property <string> junk: "M1.5 6a4.5 4.5 0 1 0 9 0a4.5 4.5 0 1 0 -9 0z M2.8 2.8l6.4 6.4";
+    out property <string> star: "M6 1.5l1.4 2.9 3.1.4-2.3 2.2.6 3.1L6 8.6l-2.8 1.5.6-3.1-2.3-2.2 3.1-.4z";
+    out property <string> clip: "M8.5 3.5L4.5 7.5a1 1 0 0 0 1.5 1.5l4-4a2.2 2.2 0 0 0-3-3l-4.5 4.5a3.2 3.2 0 0 0 4.5 4.5L10 8";
+    out property <string> inbox: "M1.5 6.5L3 2h6l1.5 4.5V10h-9zM1.5 6.5h2.8l.7 1.5h2l.7-1.5h2.8";
+    out property <string> sent: "M1.5 6l9-4.5L8 10.5 5.8 7zM5.8 7l4.7-5.5";
+    out property <string> draft: "M2.5 1.5h5l2 2v7h-7z M4.5 6h3M4.5 8h3";
+    out property <string> bin: "M1.8 3.5h8.4M4.5 3.5V1.8h3v1.7M2.8 3.5l.6 6.8h5.2l.6-6.8M6 5.6v2.8";
+    out property <string> close: "M3 3l6 6M9 3L3 9";
+    out property <string> chevron: "M3 4.5L6 7.5l3-3";
+
+    public pure function named(name: string) -> string {
+        if name == "compose" { return compose; }
+        if name == "reply" { return reply; }
+        if name == "replyall" { return replyall; }
+        if name == "forward" { return forward; }
+        if name == "archive" { return archive; }
+        if name == "junk" { return junk; }
+        if name == "star" { return star; }
+        if name == "clip" { return clip; }
+        if name == "inbox" { return inbox; }
+        if name == "sent" { return sent; }
+        if name == "draft" { return draft; }
+        if name == "bin" { return bin; }
+        if name == "close" { return close; }
+        if name == "chevron" { return chevron; }
+        return "";
+    }
+}
+
+export component Icon inherits Path {
+    in property <string> name;
+    in property <length> size: 10px;
+    in property <color> color: Theme.text;
+    width: size;
+    height: size;
+    commands: Icons.named(name);
+    viewbox-x: 0;
+    viewbox-y: 0;
+    viewbox-width: 12;
+    viewbox-height: 12;
+    fill: transparent;
+    stroke: color;
+    stroke-width: size * 1.4 / 12;
+}
