@@ -481,7 +481,10 @@ fn connect(d: &Rc<Draft>) {
         let Some(d) = weak.upgrade() else { return };
         d.timer.stop();
         if let Some(id) = *d.id.borrow() {
-            d.bridge.run(move |core| async move { Ok::<_, anyhow::Error>(core.delete_draft(id).await?) }, |_| {});
+            d.bridge.run(
+                move |core| async move { Ok::<_, anyhow::Error>(core.delete_draft(id).await?) },
+                |_| crate::mail::sends_changed(),
+            );
         }
         close(&d);
     });
@@ -521,7 +524,10 @@ fn connect(d: &Rc<Draft>) {
                 move |r: anyhow::Result<flectar_mail_core::models::QueueSendResult>| {
                     let Some(d) = weak.upgrade() else { return };
                     match r {
-                        Ok(_) => close(&d),
+                        Ok(_) => {
+                            crate::mail::sends_changed();
+                            close(&d);
+                        }
                         Err(e) => {
                             d.win.set_sending(false);
                             d.win.set_status_left(s(format!("Not sent: {e}")));

@@ -37,9 +37,72 @@ struct State {
     accounts: Vec<Account>,
     /// Letters that did not go out were looked for once at start.
     sends_checked: bool,
-    /// Sends the core still tries again (its action id, the line for the status bar). The line stays until the
-    /// send goes out or is refused for good (SAFETY-REVIEW-2, 1).
-    waiting: std::collections::BTreeMap<i64, String>,
+    /// Sends the core still tries again. The line stays until the send goes out, is refused for good or is gone
+    /// (SAFETY-REVIEW-2, 1).
+    waiting: Waiting,
+}
+
+/// The sends the core still tries again: for each (its action id) the line for the status bar.
+///
+/// What the app hears from the core comes late: an answer to a check asked before a send was queued, cancelled or
+/// ended. Each check gets a number when it is asked, each line keeps the number of the newest check that found its
+/// send, and a send that ended or went away keeps the number of the last check asked before: an older answer then
+/// neither drops a line a newer check found nor brings back a send that is over.
+#[derive(Default)]
+struct Waiting {
+    lines: std::collections::BTreeMap<i64, (String, u64)>,
+    over: std::collections::BTreeMap<i64, u64>,
+    asked: u64,
+}
+
+impl Waiting {
+    /// A check of the core's sends is asked now: its number.
+    fn ask(&mut self) -> u64 {
+        self.asked += 1;
+        self.asked
+    }
+
+    /// The check `seen` found the send `id` waiting, with the line `note`.
+    fn set(&mut self, id: i64, note: String, seen: u64) {
+        if self.over.get(&id).is_some_and(|&at| seen <= at) {
+            return;
+        }
+        let line = self.lines.entry(id).or_insert((String::new(), seen));
+        line.0 = note;
+        line.1 = line.1.max(seen);
+    }
+
+    /// The send `id` went out, was refused for good or is gone. True when a line went.
+    fn end(&mut self, id: i64) -> bool {
+        self.over.insert(id, self.asked);
+        self.lines.remove(&id).is_some()
+    }
+
+    /// The check `asked` listed `listed` as all sends not yet out: the lines of the others go, unless a newer
+    /// check found them. True when a line went.
+    fn keep_only(&mut self, listed: &[i64], asked: u64) -> bool {
+        let gone: Vec<i64> = self
+            .lines
+            .iter()
+            .filter(|(id, (_, seen))| !listed.contains(id) && *seen <= asked)
+            .map(|(id, _)| *id)
+            .collect();
+        for id in &gone {
+            self.lines.remove(id);
+            let at = self.over.entry(*id).or_insert(asked);
+            *at = (*at).max(asked);
+        }
+        !gone.is_empty()
+    }
+
+    /// The line for the status bar, when a send waits.
+    fn line(&self) -> Option<String> {
+        let (note, _) = self.lines.values().next_back()?;
+        Some(match self.lines.len() {
+            1 => note.clone(),
+            n => format!("{n} letters not sent yet. {note}"),
+        })
+    }
 }
 
 pub struct Mail {
@@ -492,9 +555,8 @@ impl Mail {
     /// A send that waits to go again is said first, so its line never gives way to the unread count.
     fn idle_status(&self) {
         let st = self.state.borrow();
-        let line = match st.waiting.values().next_back() {
-            Some(note) if st.waiting.len() > 1 => format!("{} letters not sent yet. {note}", st.waiting.len()),
-            Some(note) => note.clone(),
+        let line = match st.waiting.line() {
+            Some(line) => line,
             None if st.unread == 0 => String::new(),
             None => format!("{} unread", st.unread),
         };
@@ -502,18 +564,40 @@ impl Mail {
         self.window.set_status_left(s(line));
     }
 
-    /// The send `action_id` waits for another try, for the reason `why`.
-    fn send_waits(&self, action_id: i64, why: &str) {
+    /// The check `seen` found the send `action_id` waiting for another try, for the reason `why`.
+    fn send_waits(&self, action_id: i64, why: &str, seen: u64) {
         let note = format!("Not sent yet, Mail tries again: {why}");
-        self.state.borrow_mut().waiting.insert(action_id, note);
+        self.state.borrow_mut().waiting.set(action_id, note, seen);
         self.idle_status();
     }
 
     /// The send `action_id` went out or was refused for good: its line goes.
     fn send_ended(&self, action_id: i64) {
-        if self.state.borrow_mut().waiting.remove(&action_id).is_some() {
+        if self.state.borrow_mut().waiting.end(action_id) {
             self.idle_status();
         }
+    }
+
+    /// Drops the lines of sends the core no longer has. The core cancels a send without a word when its draft is
+    /// discarded, and forgets it with its account: the lines would stay until Mail starts again.
+    fn forget_gone_sends(self: &Rc<Self>) {
+        let asked = {
+            let mut st = self.state.borrow_mut();
+            if st.waiting.lines.is_empty() {
+                return;
+            }
+            st.waiting.ask()
+        };
+        let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<Vec<i64>>| {
+            let Ok(listed) = r else { return };
+            if m.state.borrow_mut().waiting.keep_only(&listed, asked) {
+                m.idle_status();
+            }
+        });
+        self.bridge.run(
+            move |core| async move { Ok(core.unsent_sends().await?.into_iter().map(|send| send.action_id).collect()) },
+            done,
+        );
     }
 
     /// Shows the mail of the marked row (one row per mail), and marks it read.
@@ -723,8 +807,11 @@ impl Mail {
                     self.reload_list();
                 }
                 self.recount();
+                self.forget_gone_sends();
                 self.window.set_status_right(s(format!("Synced {}", chrono::Local::now().format("%H:%M"))));
             }
+            // Said when an account goes, with its sends.
+            CoreEvent::SendPermissionsChanged => self.forget_gone_sends(),
             CoreEvent::AccountState { sync_error: Some(e), .. } => self.window.set_status_right(s(e)),
             CoreEvent::AccountState { .. } => {}
             // "paused" and "retrying" carry the error: the core may not have written it yet when it says so.
@@ -746,6 +833,7 @@ impl Mail {
     /// `told`: the error an event of the core gave for `only`, newer than the one the core may have written.
     fn check_sends(self: &Rc<Self>, only: Option<i64>, told: Option<String>) {
         type Found = Vec<(ScheduledSend, Option<SaveDraftArgs>)>;
+        let seen = self.state.borrow_mut().waiting.ask();
         let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<Found>| {
             let Ok(found) = r else { return };
             let told = told.clone();
@@ -765,7 +853,7 @@ impl Mail {
                     // Still waiting: said only after a failed try. A send just queued has no error yet.
                     _ => {
                         if let Some(why) = told.as_deref().or(send.error.as_deref()) {
-                            m.send_waits(send.action_id, why);
+                            m.send_waits(send.action_id, why, seen);
                         }
                     }
                 }
@@ -877,6 +965,13 @@ thread_local! {
     static MAIL: RefCell<std::rc::Weak<Mail>> = RefCell::new(std::rc::Weak::new());
 }
 
+/// Compose discarded, saved or queued a draft: a send the core cancelled or replaced loses its line.
+pub fn sends_changed() {
+    if let Some(mail) = MAIL.with(|m| m.borrow().upgrade()) {
+        mail.forget_gone_sends();
+    }
+}
+
 /// Whether other apps can be reached (MeoOS hand-off), for the Message menu.
 fn handoff() -> bool {
     #[cfg(feature = "meoos")]
@@ -962,6 +1057,43 @@ fn hand_to_calendar(_ics: &[u8]) -> String {
 mod tests {
     use super::*;
     use chrono::TimeZone;
+
+    #[test]
+    fn waiting_lines_follow_the_newest_check() {
+        let mut w = Waiting::default();
+        let first = w.ask();
+        w.set(7, "Not sent yet: a".into(), first);
+        assert_eq!(w.line().as_deref(), Some("Not sent yet: a"));
+        // Discarded: a check asked afterwards no longer lists it.
+        let after = w.ask();
+        assert!(w.keep_only(&[], after));
+        assert_eq!(w.line(), None);
+        // A late answer of the first check does not bring it back.
+        w.set(7, "Not sent yet: a".into(), first);
+        assert_eq!(w.line(), None);
+
+        // A check asked before send 8 was queued answers after a newer check found it: the line stays.
+        let old = w.ask();
+        let new = w.ask();
+        w.set(8, "Not sent yet: b".into(), new);
+        assert!(!w.keep_only(&[], old));
+        assert_eq!(w.line().as_deref(), Some("Not sent yet: b"));
+
+        // Sent again under the same action (queue_send reuses it): one line, not two.
+        let again = w.ask();
+        w.set(8, "Not sent yet: c".into(), again);
+        assert_eq!(w.line().as_deref(), Some("Not sent yet: c"));
+        w.set(9, "Not sent yet: d".into(), again);
+        assert_eq!(w.line().as_deref(), Some("2 letters not sent yet. Not sent yet: d"));
+
+        // Ended: an older answer does not bring it back; a newer check (the letter queued again) does.
+        assert!(w.end(8));
+        w.set(8, "Not sent yet: c".into(), again);
+        assert_eq!(w.lines.len(), 1);
+        let later = w.ask();
+        w.set(8, "Not sent yet: e".into(), later);
+        assert_eq!(w.lines.len(), 2);
+    }
 
     #[test]
     fn dates_read_as_the_design_writes_them() {
