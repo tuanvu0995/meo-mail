@@ -157,6 +157,9 @@ fn main() -> anyhow::Result<()> {
             theme::follow(&win);
             let mail = mail::Mail::new(win.clone_strong(), started.bridge.clone());
             mail.refresh();
+            // The core starts the accounts' workers (sync, sending, fetching attachments) when the window says it is
+            // ready, else only after a minute.
+            started.bridge.run(|core| async move { core.notify_ui_ready() }, |_| {});
             win.run()?;
             drop(mail);
             Ok(())
