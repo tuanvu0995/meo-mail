@@ -29,6 +29,6 @@ then take the 0002 hunks out of it again (both change `src/mime/mod.rs`).
 
 ## 0002-sender-without-name.patch
 
-The core wrote the From header of a sent message (and of a read receipt) as `"" <tim@example.com>` when the account
+The core wrote the From header of a sent message (and of a read receipt) as `"" <meo@example.com>` when the account
 has no name, which Mail's Add account dialog does not ask for. The patch leaves the name out when it is empty:
-`From: tim@example.com`.
+`From: meo@example.com`.

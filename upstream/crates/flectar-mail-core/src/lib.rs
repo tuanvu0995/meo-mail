@@ -23995,7 +23995,7 @@ mod local_data_reset_tests {
                         (1, "4.outgoing.eml".into()),
                         (7, "00000000000000000000000000000009.pop3.eml".into()),
                         // Names nothing in a folder of mail.
-                        (1, "../../flectar-mail.db".into()),
+                        (1, "../../meo-mail.db".into()),
                     ],
                     attachment_files: true,
                     lost_accounts: vec![7],

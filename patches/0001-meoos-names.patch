@@ -107,6 +107,23 @@ index 978347a..86d0867 100644
  
  /// Why a call came to nothing though no other program failed.
  #[derive(Debug)]
+diff --git a/crates/flectar-mail-core/src/agents.rs b/crates/flectar-mail-core/src/agents.rs
+index 25c4839..88ef27f 100644
+--- a/crates/flectar-mail-core/src/agents.rs
++++ b/crates/flectar-mail-core/src/agents.rs
+@@ -1190,10 +1190,10 @@ mod tests {
+         let elsewhere = root.path().join("elsewhere");
+         std::os::unix::fs::symlink(&data, &elsewhere).unwrap();
+         let folders = [data.clone()];
+-        assert!(is_in_one_of(&folders, &elsewhere.join("flectar-mail.db")));
++        assert!(is_in_one_of(&folders, &elsewhere.join("meo-mail.db")));
+         assert!(is_in_one_of(&folders, &elsewhere.join("attachments/1")));
+         assert!(is_in_one_of(&folders, &data));
+-        assert!(!is_in_one_of(&folders, &mail.join("flectar-mail.db")));
++        assert!(!is_in_one_of(&folders, &mail.join("meo-mail.db")));
+         assert!(!is_in_one_of(&folders, root.path()));
+     }
+ }
 diff --git a/crates/flectar-mail-core/src/ai/mod.rs b/crates/flectar-mail-core/src/ai/mod.rs
 index 53ca5a9..6f2243a 100644
 --- a/crates/flectar-mail-core/src/ai/mod.rs
@@ -373,6 +390,56 @@ index 9b63ba2..44715c2 100644
              .timeout(std::time::Duration::from_secs(45))
              .redirect(reqwest::redirect::Policy::custom(move |attempt| {
                  if attempt.previous().len() >= 5 {
+diff --git a/crates/flectar-mail-core/src/config.rs b/crates/flectar-mail-core/src/config.rs
+index 1fc6b0e..a0391f6 100644
+--- a/crates/flectar-mail-core/src/config.rs
++++ b/crates/flectar-mail-core/src/config.rs
+@@ -27,8 +27,8 @@ impl Paths {
+             )
+         })?;
+         Ok(Self::new(
+-            data_root.join("flectar-mail"),
+-            cache_root.join("flectar-mail"),
++            data_root.join("meo-mail"),
++            cache_root.join("meo-mail"),
+         ))
+     }
+ 
+@@ -44,18 +44,18 @@ impl Paths {
+     }
+ 
+     pub fn db_file(&self) -> PathBuf {
+-        self.data_dir.join("flectar-mail.db")
++        self.data_dir.join("meo-mail.db")
+     }
+ 
+     /// Calendar data lives in its own SQLite database so large mailbox writes,
+     /// FTS maintenance, and mail backfills never contend with calendar reads or
+     /// sync bookkeeping.
+     pub fn calendar_db_file(&self) -> PathBuf {
+-        self.data_dir.join("flectar-calendar.db")
++        self.data_dir.join("meo-calendar.db")
+     }
+ 
+     pub fn files_db_file(&self) -> PathBuf {
+-        self.data_dir.join("flectar-files.db")
++        self.data_dir.join("meo-files.db")
+     }
+ 
+     /// Which keyring service holds this profile's secrets, on desktops.
+@@ -169,10 +169,10 @@ mod tests {
+         let root = std::path::Path::new("/private/app");
+         let paths = Paths::new(root.join("data"), root.join("cache"));
+ 
+-        assert_eq!(paths.db_file(), root.join("data/flectar-mail.db"));
++        assert_eq!(paths.db_file(), root.join("data/meo-mail.db"));
+         assert_eq!(
+             paths.calendar_db_file(),
+-            root.join("data/flectar-calendar.db")
++            root.join("data/meo-calendar.db")
+         );
+         assert_eq!(
+             paths.warm_start_file(),
 diff --git a/crates/flectar-mail-core/src/db/repo/calendar.rs b/crates/flectar-mail-core/src/db/repo/calendar.rs
 index 2c92234..4659ff8 100644
 --- a/crates/flectar-mail-core/src/db/repo/calendar.rs
@@ -1117,7 +1184,7 @@ index 2dc15f5..bd400ea 100644
  /// The namespace of the UUIDv5 keys the mapping suggests (section 2.1.4):
  /// 7f1e1965-ae73-4454-b088-232c90730ce2.
 diff --git a/crates/flectar-mail-core/src/lib.rs b/crates/flectar-mail-core/src/lib.rs
-index 75fa0fc..881f81f 100644
+index 75fa0fc..432c690 100644
 --- a/crates/flectar-mail-core/src/lib.rs
 +++ b/crates/flectar-mail-core/src/lib.rs
 @@ -5681,7 +5681,7 @@ impl Core {
@@ -1147,6 +1214,15 @@ index 75fa0fc..881f81f 100644
                  ],
                  ..AiAutomationPlan::default()
              });
+@@ -23995,7 +23995,7 @@ mod local_data_reset_tests {
+                         (1, "4.outgoing.eml".into()),
+                         (7, "00000000000000000000000000000009.pop3.eml".into()),
+                         // Names nothing in a folder of mail.
+-                        (1, "../../flectar-mail.db".into()),
++                        (1, "../../meo-mail.db".into()),
+                     ],
+                     attachment_files: true,
+                     lost_accounts: vec![7],
 @@ -26083,7 +26083,7 @@ mod invitation_tests {
                      conn,
                      1,
@@ -1250,7 +1326,7 @@ index 782b831..5e0db6e 100644
          .map(|s| format!("; micalg=\"{s}\""))
          .unwrap_or_default();
 diff --git a/crates/flectar-mail-core/src/mime/mod.rs b/crates/flectar-mail-core/src/mime/mod.rs
-index a9afd04..5e632fb 100644
+index 9ba1388..36920ad 100644
 --- a/crates/flectar-mail-core/src/mime/mod.rs
 +++ b/crates/flectar-mail-core/src/mime/mod.rs
 @@ -29,7 +29,7 @@ pub(crate) use embedded::{message_text, planned_messages, with_messages};
@@ -1271,7 +1347,7 @@ index a9afd04..5e632fb 100644
          assert!(raw.contains("Final-Recipient: rfc822; me@example.org\r\n"));
          assert!(raw.contains("Original-Message-ID: <plan@example.com>\r\n"));
          assert!(raw.contains("Disposition: manual-action/MDN-sent-manually; displayed\r\n"));
-@@ -5293,7 +5293,7 @@ pub fn build_read_receipt(receipt: &ReadReceipt) -> Result<(String, Vec<u8>)> {
+@@ -5299,7 +5299,7 @@ pub fn build_read_receipt(receipt: &ReadReceipt) -> Result<(String, Vec<u8>)> {
          && original_id.is_none_or(|id| id.is_ascii())
          && receipt.reporting_domain.is_ascii();
      let mut report = format!(
@@ -1343,6 +1419,19 @@ index e30fa7a..725002c 100644
              ),
          }
      }
+diff --git a/crates/flectar-mail-core/src/new_file.rs b/crates/flectar-mail-core/src/new_file.rs
+index 310c92d..25e2d8d 100644
+--- a/crates/flectar-mail-core/src/new_file.rs
++++ b/crates/flectar-mail-core/src/new_file.rs
+@@ -73,7 +73,7 @@ fn one_name(name: &OsStr) -> io::Result<&OsStr> {
+ 
+ /// A hidden name for the temporary file, which no other file has.
+ fn temporary_name() -> String {
+-    format!(".flectar-{:016x}.partial", rand::random::<u64>())
++    format!(".meo-mail-{:016x}.partial", rand::random::<u64>())
+ }
+ 
+ /// Marks a saved file as downloaded from the internet, the way browsers mark
 diff --git a/crates/flectar-mail-core/src/oauth/flow.rs b/crates/flectar-mail-core/src/oauth/flow.rs
 index cf8897d..1a2be02 100644
 --- a/crates/flectar-mail-core/src/oauth/flow.rs
@@ -1484,15 +1573,24 @@ index 2adbb66..1b2c898 100644
  /// Puts account `config`'s rules on its Gmail or Microsoft server, as far as
  /// it runs them as the app does, and keeps where they run.
 diff --git a/crates/flectar-mail-core/src/server_rules/outlook.rs b/crates/flectar-mail-core/src/server_rules/outlook.rs
-index 5da3808..3d3fc27 100644
+index 5da3808..0c8bda3 100644
 --- a/crates/flectar-mail-core/src/server_rules/outlook.rs
 +++ b/crates/flectar-mail-core/src/server_rules/outlook.rs
+@@ -6,7 +6,7 @@
+ //! goes there when it has one condition on a whole address, or several any
+ //! of which will do, each then an inbox rule of its own.
+ //!
+-//! The app's inbox rules are named "Flectar Mail: " and the rule's name, run
++//! The app's inbox rules are named "Mail: " and the rule's name, run
+ //! after the user's own in the app's order, and stop the rules when they file
+ //! mail away, as the app's rules do.
+ 
 @@ -31,7 +31,7 @@ use std::time::Duration;
  const GRAPH: &str = "https://graph.microsoft.com/v1.0";
  /// Begins the names of the app's inbox rules, which tells them from the
  /// user's own.
 -const PREFIX: &str = "Flectar Mail: ";
-+const PREFIX: &str = "MeoOS Mail: ";
++const PREFIX: &str = "Mail: ";
  /// What an id must not hold as it is in a URL's path.
  const SEGMENT: &AsciiSet = &CONTROLS
      .add(b' ')
@@ -1506,7 +1604,7 @@ index 5da3808..3d3fc27 100644
              .map_err(|error| CoreError::Network(error.to_string()))?;
          Ok(Self {
 diff --git a/crates/flectar-mail-core/src/server_rules/outlook_tests.rs b/crates/flectar-mail-core/src/server_rules/outlook_tests.rs
-index 547f93e..edbf436 100644
+index 547f93e..41e8c9d 100644
 --- a/crates/flectar-mail-core/src/server_rules/outlook_tests.rs
 +++ b/crates/flectar-mail-core/src/server_rules/outlook_tests.rs
 @@ -66,7 +66,7 @@ fn whole_addresses_go_to_inbox_rules() {
@@ -1514,7 +1612,7 @@ index 547f93e..edbf436 100644
          vec![
              json!({
 -                "displayName": "Flectar Mail: Rule 1",
-+                "displayName": "MeoOS Mail: Rule 1",
++                "displayName": "Mail: Rule 1",
                  "isEnabled": true,
                  "conditions": {
                      "fromAddresses": [{ "emailAddress": { "address": "news@example.com" } }],
@@ -1523,7 +1621,7 @@ index 547f93e..edbf436 100644
              }),
              json!({
 -                "displayName": "Flectar Mail: Rule 2",
-+                "displayName": "MeoOS Mail: Rule 2",
++                "displayName": "Mail: Rule 2",
                  "isEnabled": true,
                  "conditions": {
                      "sentToAddresses": [{ "emailAddress": { "address": "team@example.com" } }],
@@ -1532,7 +1630,7 @@ index 547f93e..edbf436 100644
              // Each with a name of its own.
              json!({
 -                "displayName": "Flectar Mail: Rule 2 (2)",
-+                "displayName": "MeoOS Mail: Rule 2 (2)",
++                "displayName": "Mail: Rule 2 (2)",
                  "isEnabled": true,
                  "conditions": {
                      "fromAddresses": [{ "emailAddress": { "address": "boss@example.com" } }],
@@ -1541,7 +1639,7 @@ index 547f93e..edbf436 100644
  #[test]
  fn rule_names_stay_on_one_line_and_short() {
 -    assert_eq!(name("Bills\nand more"), "Flectar Mail: Bills and more");
-+    assert_eq!(name("Bills\nand more"), "MeoOS Mail: Bills and more");
++    assert_eq!(name("Bills\nand more"), "Mail: Bills and more");
      assert_eq!(
          name(&"x".repeat(500)).chars().count(),
          PREFIX.len() + MOST_NAME_CHARS
@@ -1550,15 +1648,15 @@ index 547f93e..edbf436 100644
          vec![
              // After the user's own rule, third.
 -            ("Flectar Mail: News", 4, "bills-id"),
-+            ("MeoOS Mail: News", 4, "bills-id"),
++            ("Mail: News", 4, "bills-id"),
              // The Inbox by the name Graph knows it by in any language.
 -            ("Flectar Mail: Receipts", 5, "receipts-id"),
 -            ("Flectar Mail: Spam", 6, "junk-id"),
-+            ("MeoOS Mail: Receipts", 5, "receipts-id"),
-+            ("MeoOS Mail: Spam", 6, "junk-id"),
++            ("Mail: Receipts", 5, "receipts-id"),
++            ("Mail: Spam", 6, "junk-id"),
              // Deleted Items, though named in another language there.
 -            ("Flectar Mail: Old", 7, "deleted-id"),
-+            ("MeoOS Mail: Old", 7, "deleted-id"),
++            ("Mail: Old", 7, "deleted-id"),
          ]
      );
      assert_eq!(made[1]["actions"]["markAsRead"], json!(true));

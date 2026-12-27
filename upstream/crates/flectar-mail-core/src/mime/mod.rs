@@ -5269,7 +5269,7 @@ pub struct ReadReceipt<'a> {
 }
 
 /// The From address of a message Mail writes: without a name when the account has none, so that the header is
-/// `tim@example.com` and not `"" <tim@example.com>`.
+/// `meo@example.com` and not `"" <meo@example.com>`.
 fn sender<'x>(name: Option<&'x str>, email: &'x str) -> mail_builder::headers::address::Address<'x> {
     mail_builder::headers::address::Address::new_address(name.filter(|n| !n.trim().is_empty()), email)
 }

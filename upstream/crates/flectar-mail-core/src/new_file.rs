@@ -73,7 +73,7 @@ fn one_name(name: &OsStr) -> io::Result<&OsStr> {
 
 /// A hidden name for the temporary file, which no other file has.
 fn temporary_name() -> String {
-    format!(".flectar-{:016x}.partial", rand::random::<u64>())
+    format!(".meo-mail-{:016x}.partial", rand::random::<u64>())
 }
 
 /// Marks a saved file as downloaded from the internet, the way browsers mark

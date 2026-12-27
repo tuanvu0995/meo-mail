@@ -1190,10 +1190,10 @@ mod tests {
         let elsewhere = root.path().join("elsewhere");
         std::os::unix::fs::symlink(&data, &elsewhere).unwrap();
         let folders = [data.clone()];
-        assert!(is_in_one_of(&folders, &elsewhere.join("flectar-mail.db")));
+        assert!(is_in_one_of(&folders, &elsewhere.join("meo-mail.db")));
         assert!(is_in_one_of(&folders, &elsewhere.join("attachments/1")));
         assert!(is_in_one_of(&folders, &data));
-        assert!(!is_in_one_of(&folders, &mail.join("flectar-mail.db")));
+        assert!(!is_in_one_of(&folders, &mail.join("meo-mail.db")));
         assert!(!is_in_one_of(&folders, root.path()));
     }
 }
