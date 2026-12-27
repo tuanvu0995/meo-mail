@@ -1,9 +1,11 @@
 //! The compose window: a new message, a reply or a forward. The draft is saved in the core as the user types
-//! (after a pause), and Send queues it in the core's sending queue.
+//! (after a pause), and Send queues it in the core's sending queue. A saved draft, or a letter that was not sent,
+//! opens here again (`open_draft`).
 
 use crate::core_bridge::Bridge;
 use crate::ui::{ComposeWindow, Recipient, Suggestion};
-use flectar_mail_core::models::{Account, Address, MessageDetail, QueueSendArgs, SaveDraftArgs};
+use crate::ui::Attachment;
+use flectar_mail_core::models::{Account, Address, DraftAttachmentIn, MessageDetail, QueueSendArgs, SaveDraftArgs};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -23,8 +25,12 @@ struct Draft {
     kind: Kind,
     answers: Option<i64>,
     id: RefCell<Option<i64>>,
+    /// Files sent with the letter: those of a forwarded message, or of a draft opened again.
+    files: RefCell<Vec<DraftAttachmentIn>>,
     /// Bumped on every change; a save that finds it moved on is skipped.
     edits: RefCell<u64>,
+    /// The window is closing and waits for its last save.
+    closing: RefCell<bool>,
     timer: slint::Timer,
 }
 
@@ -122,6 +128,7 @@ pub fn open(
     accounts: Vec<Account>,
     kind: Kind,
     from: Option<(MessageDetail, String)>,
+    files: Vec<DraftAttachmentIn>,
 ) -> anyhow::Result<()> {
     if accounts.is_empty() {
         return Ok(());
@@ -150,23 +157,96 @@ pub fn open(
     win.set_from_addresses(ModelRc::new(VecModel::from(mine.iter().map(s).collect::<Vec<_>>())));
     win.set_from_current(account as i32);
     win.set_suggestions(ModelRc::new(VecModel::<Suggestion>::default()));
-    win.set_attachments(ModelRc::new(VecModel::default()));
     win.set_status_left(s(""));
     let answers = from.as_ref().filter(|_| kind != Kind::New).map(|(m, _)| m.id);
+    start(win, bridge, accounts, kind, answers, None, files)
+}
+
+/// Opens a saved draft in Compose again: one closed before, or a letter that was not sent (`note` says why).
+pub fn open_draft(
+    bridge: &Bridge,
+    accounts: Vec<Account>,
+    draft: SaveDraftArgs,
+    note: Option<String>,
+) -> anyhow::Result<()> {
+    if accounts.is_empty() {
+        return Ok(());
+    }
+    if let Some(id) = draft.draft_id {
+        let open = OPEN.with(|o| o.borrow().iter().find(|d| *d.id.borrow() == Some(id)).cloned());
+        if let Some(d) = open {
+            if let Some(note) = note {
+                d.win.set_status_left(s(note));
+            }
+            d.win.show()?;
+            return Ok(());
+        }
+    }
+    let win = ComposeWindow::new()?;
+    crate::theme::follow(&win);
+    let mine: Vec<String> = accounts.iter().map(|a| a.email.clone()).collect();
+    let account = accounts.iter().position(|a| a.id == draft.account_id).unwrap_or(0);
+    let kind = match draft.mode.as_str() {
+        "reply" => Kind::Reply,
+        "forward" => Kind::Forward,
+        _ => Kind::New,
+    };
+    win.set_subject(s(&draft.subject));
+    win.set_title_text(s(if draft.subject.is_empty() { "New message" } else { &draft.subject }));
+    // The quote was saved inside the text; it stays there, as it was written.
+    win.set_body(s(draft.body_text.trim_end()));
+    win.set_quote(s(""));
+    win.set_to(people(draft.to.clone()));
+    win.set_cc(people(draft.cc.clone()));
+    win.set_from_addresses(ModelRc::new(VecModel::from(mine.iter().map(s).collect::<Vec<_>>())));
+    win.set_from_current(account as i32);
+    win.set_suggestions(ModelRc::new(VecModel::<Suggestion>::default()));
+    win.set_status_left(s(note.unwrap_or_default()));
+    start(win, bridge, accounts, kind, draft.in_reply_to_message_id, draft.draft_id, draft.attachments)
+}
+
+fn start(
+    win: ComposeWindow,
+    bridge: &Bridge,
+    accounts: Vec<Account>,
+    kind: Kind,
+    answers: Option<i64>,
+    id: Option<i64>,
+    files: Vec<DraftAttachmentIn>,
+) -> anyhow::Result<()> {
     let draft = Rc::new(Draft {
         win: win.clone_strong(),
         bridge: bridge.clone(),
         accounts,
         kind,
         answers,
-        id: RefCell::new(None),
+        id: RefCell::new(id),
+        files: RefCell::new(files),
         edits: RefCell::new(0),
+        closing: RefCell::new(false),
         timer: slint::Timer::default(),
     });
+    show_files(&draft);
     connect(&draft);
     OPEN.with(|o| o.borrow_mut().push(draft));
     win.show()?;
     Ok(())
+}
+
+/// The files of the letter as chips; a click on one takes it off.
+fn show_files(d: &Draft) {
+    let rows: Vec<Attachment> = d
+        .files
+        .borrow()
+        .iter()
+        .enumerate()
+        .map(|(i, f)| Attachment {
+            name: s(&f.filename),
+            size: s(std::fs::metadata(&f.file_path).map(|m| crate::mail::size(m.len() as i64)).unwrap_or_default()),
+            key: s(i.to_string()),
+        })
+        .collect();
+    d.win.set_attachments(ModelRc::new(VecModel::from(rows)));
 }
 
 fn close(d: &Rc<Draft>) {
@@ -201,7 +281,7 @@ fn args(d: &Draft) -> SaveDraftArgs {
         .into(),
         in_reply_to_message_id: if d.kind == Kind::Forward { None } else { d.answers },
         in_reply_to_header: None,
-        attachments: Vec::new(),
+        attachments: d.files.borrow().clone(),
         request_read_receipt: false,
         importance: Default::default(),
     }
@@ -227,6 +307,7 @@ fn save(d: &Rc<Draft>, then: impl FnOnce(&Rc<Draft>, i64) + 'static) {
                 }
                 Err(e) => {
                     d.win.set_sending(false);
+                    *d.closing.borrow_mut() = false;
                     d.win.set_status_left(s(format!("Not saved: {e}")));
                 }
             }
@@ -373,11 +454,20 @@ fn connect(d: &Rc<Draft>) {
     let weak = Rc::downgrade(d);
     w.on_send(move || {
         let Some(d) = weak.upgrade() else { return };
-        // A name still being typed in To or Cc is taken as an address.
+        // A name still being typed in To or Cc is taken as an address; text that is not one stops the send, so
+        // the letter never goes without a recipient the user meant.
         for which in [0, 1] {
             let typing = if which == 0 { d.win.get_to_typing() } else { d.win.get_cc_typing() };
-            if let Some(a) = parse_address(&typing) {
-                add_person(&d, which, a);
+            if typing.trim().is_empty() {
+                continue;
+            }
+            match parse_address(&typing) {
+                Some(a) => add_person(&d, which, a),
+                None => {
+                    let field = if which == 0 { "To" } else { "Cc" };
+                    d.win.set_status_left(s(format!("Not sent: \"{}\" in {field} is not an address", typing.trim())));
+                    return;
+                }
             }
         }
         if d.win.get_to().row_count() == 0 && d.win.get_cc().row_count() == 0 {
@@ -409,14 +499,31 @@ fn connect(d: &Rc<Draft>) {
     });
     let weak = Rc::downgrade(d);
     w.window().on_close_requested(move || {
-        if let Some(d) = weak.upgrade() {
-            if *d.edits.borrow() > 0 {
-                d.timer.stop();
-                save(&d, |_, _| {});
-            }
-            OPEN.with(|o| o.borrow_mut().retain(|x| !Rc::ptr_eq(x, &d)));
+        let Some(d) = weak.upgrade() else { return slint::CloseRequestResponse::HideWindow };
+        // Changed since it was opened, and not on its way out: the window stays until the draft is saved, so
+        // closing it, Quit, logging out or switching off loses no text. A save that fails keeps it open.
+        if *d.edits.borrow() > 0 && !d.win.get_sending() && !*d.closing.borrow() {
+            d.timer.stop();
+            *d.closing.borrow_mut() = true;
+            d.win.set_status_left(s("Saving the draft..."));
+            save(&d, |d, _| close(d));
+            return slint::CloseRequestResponse::KeepWindowShown;
         }
+        if *d.closing.borrow() {
+            return slint::CloseRequestResponse::KeepWindowShown;
+        }
+        OPEN.with(|o| o.borrow_mut().retain(|x| !Rc::ptr_eq(x, &d)));
         slint::CloseRequestResponse::HideWindow
+    });
+    let weak = Rc::downgrade(d);
+    w.on_remove_attachment(move |key| {
+        let Some(d) = weak.upgrade() else { return };
+        let Ok(i) = key.parse::<usize>() else { return };
+        if i < d.files.borrow().len() {
+            d.files.borrow_mut().remove(i);
+            show_files(&d);
+            changed(&d);
+        }
     });
     let weak = w.as_weak();
     crate::menus::declare(w.window(), &crate::menus::compose_window(), move |act| {

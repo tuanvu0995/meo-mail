@@ -35,6 +35,8 @@ struct State {
     /// The calendar file (iCalendar text) the message shown carries, for Add to Calendar.
     calendar: Option<Vec<u8>>,
     accounts: Vec<Account>,
+    /// Letters that did not go out were looked for once at start.
+    sends_checked: bool,
 }
 
 pub struct Mail {
@@ -288,7 +290,15 @@ impl Mail {
     /// Loads the accounts and their folders, then the list.
     pub fn refresh(self: &Rc<Self>) {
         let done = self.later(|m: &Rc<Mail>, r: anyhow::Result<(Vec<Account>, Vec<FolderInfo>, Vec<MailboxBadgeCounts>)>| match r {
-            Ok((accounts, folders, counts)) => m.show_folders(accounts, folders, counts),
+            Ok((accounts, folders, counts)) => {
+                let first = !accounts.is_empty() && !m.state.borrow().sends_checked;
+                m.show_folders(accounts, folders, counts);
+                // After a restart too: a letter that failed is opened again in Compose.
+                if first {
+                    m.state.borrow_mut().sends_checked = true;
+                    m.check_sends(None);
+                }
+            }
             Err(e) => m.window.set_status_left(s(format!("{e}"))),
         });
         self.bridge.run(
@@ -484,6 +494,9 @@ impl Mail {
     /// Shows the mail of the marked row (one row per mail), and marks it read.
     fn open_thread(self: &Rc<Self>, index: usize) {
         let Some(mail) = self.state.borrow().mails.get(index).cloned() else { return };
+        if mail.is_draft {
+            self.open_draft(mail.id);
+        }
         type Loaded = (MessageDetail, Option<(InvitationCard, Option<Vec<u8>>)>);
         let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<Loaded>| match r {
             Ok((detail, invitation)) => {
@@ -689,8 +702,65 @@ impl Mail {
             }
             CoreEvent::AccountState { sync_error: Some(e), .. } => self.window.set_status_right(s(e)),
             CoreEvent::AccountState { .. } => {}
+            CoreEvent::ActionState { action_id, state, .. }
+                if matches!(state.as_str(), "failed" | "uncertain" | "paused" | "retrying") =>
+            {
+                self.check_sends(Some(action_id));
+            }
             _ => {}
         }
+    }
+
+    /// Says which letters did not go out (`only`: one action of the core's queue, else all). One that failed is
+    /// opened again in Compose with the reason; one the core tries again is named in the status bar.
+    fn check_sends(self: &Rc<Self>, only: Option<i64>) {
+        type Found = Vec<(ScheduledSend, Option<SaveDraftArgs>)>;
+        let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<Found>| {
+            let Ok(found) = r else { return };
+            for (send, draft) in found {
+                let why = send.error.clone().unwrap_or_else(|| "no reason given".into());
+                match (send.state.as_str(), draft) {
+                    ("failed", Some(draft)) => {
+                        let note = format!("Not sent: {why}");
+                        m.window.set_status_left(s(&note));
+                        let _ = compose::open_draft(&m.bridge, m.accounts(), draft, Some(note));
+                    }
+                    ("uncertain", Some(draft)) => {
+                        let note = format!("Maybe not sent: {why}");
+                        m.window.set_status_left(s(&note));
+                        let _ = compose::open_draft(&m.bridge, m.accounts(), draft, Some(note));
+                    }
+                    _ => m.window.set_status_left(s(format!("Not sent yet, Mail tries again: {why}"))),
+                }
+            }
+        });
+        self.bridge.run(
+            move |core| async move {
+                let mut found = Vec::new();
+                for send in core.unsent_sends().await? {
+                    if only.is_some_and(|id| id != send.action_id) {
+                        continue;
+                    }
+                    let draft = if send.state == "pending" { None } else { core.get_draft(send.draft_id).await.ok() };
+                    found.push((send, draft));
+                }
+                Ok(found)
+            },
+            done,
+        );
+    }
+
+    /// A draft opens in Compose, to write on and send.
+    fn open_draft(self: &Rc<Self>, id: i64) {
+        let done = self.later(|m: &Rc<Mail>, r: anyhow::Result<SaveDraftArgs>| match r {
+            Ok(draft) => {
+                if let Err(e) = compose::open_draft(&m.bridge, m.accounts(), draft, None) {
+                    eprintln!("meo-mail: compose: {e:#}");
+                }
+            }
+            Err(e) => m.window.set_status_left(s(format!("The draft cannot be opened: {e}"))),
+        });
+        self.bridge.run(move |core| async move { Ok(core.get_draft(id).await?) }, done);
     }
 
     /// Opens Compose: a new message, or an answer to or forward of the message shown.
@@ -705,9 +775,42 @@ impl Mail {
                 None => return,
             },
         };
-        if let Err(e) = compose::open(&self.bridge, self.accounts(), kind, from) {
-            eprintln!("meo-mail: compose: {e:#}");
+        // A forward takes the message's files along: fetched first, and nothing opens if one cannot be had.
+        let files: Vec<AttachmentMeta> = match (&from, kind) {
+            (Some((m, _)), compose::Kind::Forward) => m.attachments.iter().filter(|a| !a.in_body).cloned().collect(),
+            _ => Vec::new(),
+        };
+        if files.is_empty() {
+            if let Err(e) = compose::open(&self.bridge, self.accounts(), kind, from, Vec::new()) {
+                eprintln!("meo-mail: compose: {e:#}");
+            }
+            return;
         }
+        self.window.set_status_left(s("Getting the attachments..."));
+        let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<Vec<DraftAttachmentIn>>| match r {
+            Ok(files) => {
+                m.idle_status();
+                if let Err(e) = compose::open(&m.bridge, m.accounts(), kind, from, files) {
+                    eprintln!("meo-mail: compose: {e:#}");
+                }
+            }
+            Err(e) => m.window.set_status_left(s(format!("Cannot forward: {e}"))),
+        });
+        self.bridge.run(
+            move |core| async move {
+                let mut out = Vec::new();
+                for a in files {
+                    let name = a.filename.clone().unwrap_or_else(|| "attachment".into());
+                    let path = core
+                        .get_attachment(a.id)
+                        .await
+                        .map_err(|e| anyhow::anyhow!("the attachment {name} could not be fetched ({e})"))?;
+                    out.push(DraftAttachmentIn { file_path: path, filename: name, mime_type: a.mime_type.clone() });
+                }
+                Ok(out)
+            },
+            done,
+        );
     }
 
     fn add_account(self: &Rc<Self>) {
