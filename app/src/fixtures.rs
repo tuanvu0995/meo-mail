@@ -76,7 +76,7 @@ pub fn photos() -> Reader {
         initials: s("LP"),
         tile: 1,
         paragraphs: model(vec![
-            s("Hi Sen,"),
+            s("Hi Meo,"),
             s("Here are the three I liked best from Sunday. The light on the water was better in the evening, so I kept only those."),
             s("Lan"),
         ]),
@@ -121,6 +121,11 @@ pub fn fill_main(w: &MailWindow, board: &str) {
     if board == "invite" {
         w.set_message_current(0);
         w.set_reader(invite());
+    } else if board == "scroll" {
+        w.set_message_current(0);
+        let mut r = invite();
+        r.invitation.answered = s("tentative");
+        w.set_reader(r);
     } else if board == "long" {
         w.set_message_current(1);
         w.set_reader(Reader {
@@ -141,7 +146,7 @@ pub fn fill_compose(w: &ComposeWindow) {
     w.set_to(model(vec![Recipient { name: s("Lan Pham"), address: s("lan@example.net") }]));
     w.set_to_typing(s("min"));
     w.set_subject(s("Re: Photos from the lake"));
-    w.set_body(s("Hi Lan,\n\nThese are lovely. I would take the second one.\n\nSen"));
+    w.set_body(s("Hi Lan,\n\nThese are lovely. I would take the second one.\n\nMeo"));
     w.set_quote(s("On 27 Dec 08:47, Lan Pham wrote:\nHere are the three I liked best from Sunday."));
     w.set_suggestions(model(vec![
         Suggestion { name: s("Minh Le"), address: s("minh@example.net") },

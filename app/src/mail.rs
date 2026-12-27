@@ -795,7 +795,8 @@ pub fn card_view(card: &InvitationCard) -> Invitation {
         shown: true,
         title: s(card.title.clone().unwrap_or_else(|| "(no title)".into())),
         when: s(when),
-        answered: s(card.my_answer.clone().unwrap_or_default()),
+        // The core gives the iCalendar PARTSTAT ("ACCEPTED", "TENTATIVE", "DECLINED"); the card compares lower case.
+        answered: s(card.my_answer.as_deref().unwrap_or_default().to_ascii_lowercase()),
     }
 }
 

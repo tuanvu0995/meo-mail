@@ -78,6 +78,8 @@ component SideItem inherits Rectangle {
 component MessageItem inherits Rectangle {
     in property <MessageRow> item;
     in property <bool> selected;
+    // The list scrolls: the last 8 px hold the scroll bar, so time, clip and preview end 8 px before it.
+    in property <bool> scrolling;
     callback clicked;
     height: 60px;
     background: selected ? Theme.pick-bg : t.has-hover ? Theme.hover : transparent;
@@ -85,7 +87,7 @@ component MessageItem inherits Rectangle {
     property <color> sub: selected ? Theme.pick-fg : Theme.dim;
     VerticalLayout {
         padding-left: 8px;
-        padding-right: 8px;
+        padding-right: scrolling ? 16px : 8px;
         HorizontalLayout {
             height: 20px;
             spacing: 6px;
@@ -140,9 +142,10 @@ component InvitationCard inherits Rectangle {
           spacing: 4px;
           HorizontalLayout {
             spacing: 4px;
+            // Pink: "Accept" while unanswered, else the button of the answer given.
             Button { text: "Accept"; primary: invite.answered == "" || invite.answered == "accepted"; clicked => { root.answer("accepted"); } }
-            Button { text: "Maybe"; clicked => { root.answer("tentative"); } }
-            Button { text: "Decline"; clicked => { root.answer("declined"); } }
+            Button { text: "Maybe"; primary: invite.answered == "tentative"; clicked => { root.answer("tentative"); } }
+            Button { text: "Decline"; primary: invite.answered == "declined"; clicked => { root.answer("declined"); } }
             Rectangle { horizontal-stretch: 1; }
             if root.one-row: Button { text: "Add to Calendar"; clicked => { root.add-to-calendar(); } }
           }
@@ -344,6 +347,7 @@ export component MainView inherits Rectangle {
                         width: 296px;
                         item: m;
                         selected: i == root.message-current;
+                        scrolling: list.content-height > list.height;
                         clicked => { root.message-current = i; root.open-message(i, m.key); }
                     }
                 }

@@ -36,7 +36,7 @@ use slint::ComponentHandle;
 use std::path::PathBuf;
 
 fn usage() -> ! {
-    eprintln!("usage: meo-mail [--shot <inbox|invite|long|inactive|narrow|wide|compose|caret|accounts|add|wrong|servers|empty> <light|dark> <out.png>]");
+    eprintln!("usage: meo-mail [--shot <inbox|invite|long|inactive|narrow|wide|scroll|compose|caret|accounts|add|wrong|servers|empty> <light|dark> <out.png>]");
     std::process::exit(2);
 }
 
@@ -45,15 +45,17 @@ fn shot(board: &str, look: &str, out: PathBuf) -> anyhow::Result<()> {
     let look = theme::Look { dark: look == "dark", ..Default::default() };
     shot::window();
     let (rgba, w, h) = match board {
-        "inbox" | "invite" | "long" | "inactive" | "narrow" | "wide" => {
+        "inbox" | "invite" | "long" | "inactive" | "narrow" | "wide" | "scroll" => {
             let look = theme::Look { active: board != "inactive", ..look };
             let win = ui::MailWindow::new()?;
             theme::apply(&win, look);
             fixtures::fill_main(&win, if board == "narrow" || board == "wide" { "invite" } else { board });
-            // narrow: the invitation's buttons take two rows; wide: the window at 1152 x 664.
+            // narrow: the invitation's buttons take two rows; wide: the window at 1152 x 664; scroll: a list that
+            // scrolls, next to an invitation answered "Maybe".
             let (w, h) = match board {
                 "narrow" => (800, 560),
                 "wide" => (1152, 664),
+                "scroll" => (1150, 440),
                 _ => (1150, 638),
             };
             (shot::render(&win, w, h), w, h)
