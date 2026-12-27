@@ -10,7 +10,7 @@ default = ["host"]
 # A window of the computer's own window system (winit), for working on Mail outside MeoOS.
 host = ["slint/backend-winit"]
 # The MeoOS window (platform/meoos.rs); built for *-unknown-linux-musl.
-meoos = []
+meoos = ["dep:libc"]
 
 [dependencies]
 flectar-mail-core = { path = "../upstream/crates/flectar-mail-core", default-features = false }
@@ -21,6 +21,18 @@ anyhow = { workspace = true }
 png = "0.18"
 rand = "0.9"
 chrono = { workspace = true }
+libc = { version = "0.2", optional = true }
+
+# The core talks to the Secret Service over D-Bus on Linux. A static musl build has no system libdbus to link,
+# so it builds its own (MeoOS has no D-Bus at run time; Mail keeps passwords in its own sealed file).
+[target.'cfg(target_env = "musl")'.dependencies]
+dbus = { version = "0.9", features = ["vendored"] }
+# Slint's font lookup asks fontconfig for system fonts. MeoOS has none and Mail brings its own fonts, so the lookup
+# only tries to load the library at run time and finds nothing, instead of linking it.
+fontique = { version = "0.12", default-features = false, features = ["fontconfig-dlopen"] }
+# Mail's icons are PNG files that the generated code decodes. Slint turns its decoders on only through the winit
+# window, which the MeoOS build leaves out.
+i-slint-core = { version = "=1.19.1", features = ["image-decoders"] }
 
 [build-dependencies]
 slint-build = "=1.19.1"

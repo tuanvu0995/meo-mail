@@ -127,7 +127,7 @@ pub fn open(
         return Ok(());
     }
     let win = ComposeWindow::new()?;
-    crate::theme::apply(&win, crate::theme::current());
+    crate::theme::follow(&win);
     let mine: Vec<String> = accounts.iter().map(|a| a.email.clone()).collect();
     let mut account = 0;
     if let Some((m, text)) = &from {
@@ -417,6 +417,18 @@ fn connect(d: &Rc<Draft>) {
             OPEN.with(|o| o.borrow_mut().retain(|x| !Rc::ptr_eq(x, &d)));
         }
         slint::CloseRequestResponse::HideWindow
+    });
+    let weak = w.as_weak();
+    crate::menus::declare(w.window(), &crate::menus::compose_window(), move |act| {
+        let Some(w) = weak.upgrade() else { return };
+        match act {
+            crate::menus::Act::Send => w.invoke_send(),
+            crate::menus::Act::Attach => w.invoke_attach(),
+            crate::menus::Act::Discard => w.invoke_discard(),
+            other => {
+                crate::menus::common(w.window(), other);
+            }
+        }
     });
 }
 

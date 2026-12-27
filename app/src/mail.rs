@@ -28,6 +28,8 @@ struct State {
     loading: bool,
     /// The message shown, for Reply and Forward.
     shown: Option<MessageDetail>,
+    /// The calendar file (iCalendar text) the message shown carries, for Add to Calendar.
+    calendar: Option<Vec<u8>>,
     accounts: Vec<Account>,
 }
 
@@ -212,9 +214,46 @@ impl Mail {
         w.on_reply_all(opener(compose::Kind::ReplyAll));
         w.on_forward(opener(compose::Kind::Forward));
         let me = self.weak();
+        w.on_mark_unread(move || {
+            if let Some(m) = me.upgrade() {
+                m.act(ActionKind::MarkUnread);
+            }
+        });
+        let weak = w.as_weak();
+        crate::menus::declare(w.window(), &crate::menus::main_window(handoff()), move |act| {
+            use crate::menus::Act;
+            let Some(w) = weak.upgrade() else { return };
+            match act {
+                Act::NewMessage => w.invoke_compose(),
+                Act::AddAccount => w.invoke_add_account(),
+                Act::Reply => w.invoke_reply(),
+                Act::ReplyAll => w.invoke_reply_all(),
+                Act::Forward => w.invoke_forward(),
+                Act::MarkUnread => w.invoke_mark_unread(),
+                Act::Archive => w.invoke_archive(),
+                Act::Trash => w.invoke_trash(),
+                Act::AddToCalendar => w.invoke_add_to_calendar(),
+                other => {
+                    crate::menus::common(w.window(), other);
+                }
+            }
+        });
+        let me = self.weak();
         w.on_add_account(move || {
             if let Some(m) = me.upgrade() {
                 m.add_account();
+            }
+        });
+        let me = self.weak();
+        w.on_add_to_calendar(move || {
+            if let Some(m) = me.upgrade() {
+                m.add_to_calendar();
+            }
+        });
+        let me = self.weak();
+        w.on_answer(move |answer| {
+            if let Some(m) = me.upgrade() {
+                m.answer(answer.to_string());
             }
         });
         self.bridge.forward_events(|e| {
@@ -359,8 +398,9 @@ impl Mail {
 
     fn open_thread(self: &Rc<Self>, index: usize) {
         let Some(thread) = self.state.borrow().threads.get(index).cloned() else { return };
-        let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<ThreadDetail>| match r {
-            Ok(detail) => m.show_thread(detail),
+        type Loaded = (ThreadDetail, Option<(InvitationCard, Option<Vec<u8>>)>);
+        let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<Loaded>| match r {
+            Ok((detail, invitation)) => m.show_thread(detail, invitation),
             Err(e) => m.window.set_status_left(s(format!("{e}"))),
         });
         self.bridge.run(
@@ -380,13 +420,17 @@ impl Mail {
                         })
                         .await;
                 }
-                Ok(detail)
+                let invitation = match detail.messages.last() {
+                    Some(last) => invitation_of(&core, last).await,
+                    None => None,
+                };
+                Ok((detail, invitation))
             },
             done,
         );
     }
 
-    fn show_thread(self: &Rc<Self>, detail: ThreadDetail) {
+    fn show_thread(self: &Rc<Self>, detail: ThreadDetail, invitation: Option<(InvitationCard, Option<Vec<u8>>)>) {
         let Some(msg) = detail.messages.last().cloned() else { return };
         let now = chrono::Local::now();
         let to: Vec<String> = msg.to.iter().map(|a| a.email.clone()).collect();
@@ -412,9 +456,44 @@ impl Mail {
             tile: tile_of(&msg.from.email),
             paragraphs: model(paragraphs(&msg)),
             attachments: model(files),
-            invitation: Invitation::default(),
+            invitation: invitation.as_ref().map(|(card, _)| card_view(card)).unwrap_or_default(),
         });
-        self.state.borrow_mut().shown = Some(msg);
+        let mut state = self.state.borrow_mut();
+        state.shown = Some(msg);
+        state.calendar = invitation.and_then(|(_, ics)| ics);
+    }
+
+    /// Add to Calendar: hands the message's calendar file to the Calendar app, which asks the user before adding.
+    fn add_to_calendar(self: &Rc<Self>) {
+        let Some(ics) = self.state.borrow().calendar.clone() else {
+            self.window.set_status_left(s("This message has no calendar file"));
+            return;
+        };
+        self.window.set_status_left(s(hand_to_calendar(&ics)));
+    }
+
+    /// Accept, Maybe or Decline on the invitation card: the core adds the event to Mail's calendar and tells the
+    /// organizer by mail.
+    fn answer(self: &Rc<Self>, response: String) {
+        let Some(id) = self.state.borrow().shown.as_ref().map(|m| m.id) else { return };
+        let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<Option<InvitationCard>>| match r {
+            Ok(card) => {
+                let mut reader = m.window.get_reader();
+                if let Some(card) = card {
+                    reader.invitation = card_view(&card);
+                }
+                m.window.set_reader(reader);
+                m.window.set_status_left(s("Answer sent"));
+            }
+            Err(e) => m.window.set_status_left(s(format!("{e}"))),
+        });
+        self.bridge.run(
+            move |core| async move {
+                core.answer_invitation(id, &response, None).await?;
+                Ok(core.invitation_card(id).await?)
+            },
+            done,
+        );
     }
 
     fn selected_thread(&self) -> Option<i64> {
@@ -532,6 +611,86 @@ impl Mail {
 thread_local! {
     /// The main window's Mail, found again by closures that come back from the core's threads.
     static MAIL: RefCell<std::rc::Weak<Mail>> = RefCell::new(std::rc::Weak::new());
+}
+
+/// Whether other apps can be reached (MeoOS hand-off), for the Message menu.
+fn handoff() -> bool {
+    #[cfg(feature = "meoos")]
+    return crate::platform::meoos::handoff_available();
+    #[cfg(not(feature = "meoos"))]
+    false
+}
+
+/// The invitation card of `msg` and the calendar file it carries (a text/calendar part or an .ics file), when it
+/// has one.
+async fn invitation_of(
+    core: &flectar_mail_core::Core,
+    msg: &MessageDetail,
+) -> Option<(InvitationCard, Option<Vec<u8>>)> {
+    let card = core.invitation_card(msg.id).await.ok().flatten()?;
+    let file = msg.attachments.iter().find(|a| {
+        a.mime_type.as_deref().is_some_and(|t| t.eq_ignore_ascii_case("text/calendar"))
+            || a.filename.as_deref().is_some_and(|n| n.to_ascii_lowercase().ends_with(".ics"))
+    });
+    let mut ics = None;
+    if let Some(file) = file {
+        if let Ok(path) = core.get_attachment(file.id).await {
+            ics = std::fs::read(path).ok().filter(|b| !b.is_empty() && b.len() <= 1 << 20);
+        }
+    }
+    Some((card, ics))
+}
+
+/// The card as the design writes it: "Mon 28 Dec, 10:00 to 11:00, Room 2".
+pub fn card_view(card: &InvitationCard) -> Invitation {
+    use chrono::TimeZone;
+    let at = |ms: i64| chrono::Local.timestamp_millis_opt(ms).single();
+    let mut when = String::new();
+    if let Some(start) = at(card.starts_at) {
+        if card.all_day {
+            when = start.format("%a %-d %b").to_string();
+        } else {
+            when = start.format("%a %-d %b, %H:%M").to_string();
+            if let Some(end) = card.ends_at.and_then(at) {
+                if end.date_naive() == start.date_naive() {
+                    when.push_str(&end.format(" to %H:%M").to_string());
+                } else {
+                    when.push_str(&end.format(" to %a %-d %b, %H:%M").to_string());
+                }
+            }
+        }
+    }
+    if let Some(place) = card.location.as_deref().filter(|l| !l.trim().is_empty()) {
+        when.push_str(", ");
+        when.push_str(place.trim());
+    }
+    if card.cancelled {
+        when = format!("Cancelled: {when}");
+    }
+    Invitation {
+        shown: true,
+        title: s(card.title.clone().unwrap_or_else(|| "(no title)".into())),
+        when: s(when),
+        answered: s(card.my_answer.clone().unwrap_or_default()),
+    }
+}
+
+/// Hands an iCalendar file to Calendar (MeoOS hand-off, verb ADD) and says how it went, for the status bar.
+#[cfg(feature = "meoos")]
+fn hand_to_calendar(ics: &[u8]) -> String {
+    use crate::platform::meoos::{Verb, handoff_send};
+    match handoff_send(Verb::Add, "text/calendar", ics) {
+        Ok(()) => String::new(),
+        Err(e) if e == -libc::ENOENT => "No app here adds calendar events".into(),
+        Err(e) if e == -libc::ENOSYS => "This MeoOS cannot hand files to Calendar yet".into(),
+        Err(e) if e == -libc::EBUSY => "Calendar is busy; try again".into(),
+        Err(e) => format!("Could not hand the event to Calendar (error {})", -e),
+    }
+}
+
+#[cfg(not(feature = "meoos"))]
+fn hand_to_calendar(_ics: &[u8]) -> String {
+    "Calendar is only on MeoOS".into()
 }
 
 #[cfg(test)]

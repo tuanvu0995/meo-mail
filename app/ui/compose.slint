@@ -55,13 +55,14 @@ component AddressLine inherits HorizontalLayout {
     callback remove(int);
     callback typed(string);
     callback commit(string);
+    public function focus-input() { input.focus(); }
     spacing: 8px;
     for p[i] in people: PersonChip {
         y: 3px;
         text: p.name != "" ? p.name : p.address;
         remove => { root.remove(i); }
     }
-    TextInput {
+    input := TextInput {
         horizontal-stretch: 1;
         text <=> root.typing;
         font-family: Theme.family;
@@ -104,6 +105,7 @@ export component ComposeView inherits Rectangle {
     callback pick-from;
     callback remove-attachment(string);
     callback changed;
+    public function focus-to() { to-line.focus-input(); }
 
     background: Theme.bg;
     VerticalLayout {
@@ -151,7 +153,7 @@ export component ComposeView inherits Rectangle {
         }
         FieldRow {
             label: "To";
-            AddressLine {
+            to-line := AddressLine {
                 people: root.to;
                 typing <=> root.to-typing;
                 remove(i) => { root.remove(0, i); }
@@ -183,13 +185,20 @@ export component ComposeView inherits Rectangle {
                 edited => { root.changed(); }
             }
         }
-        Flickable {
+        body-view := Flickable {
             vertical-stretch: 1;
+            // A click on the empty page below the text starts typing in the body.
+            TouchArea {
+                y: 0;
+                width: body-view.width;
+                height: body-view.height;
+                clicked => { body-input.focus(); }
+            }
             VerticalLayout {
                 padding: 8px;
                 spacing: 12px;
                 alignment: start;
-                TextInput {
+                body-input := TextInput {
                     text <=> root.body;
                     wrap: word-wrap;
                     line-height-factor: 1.165;

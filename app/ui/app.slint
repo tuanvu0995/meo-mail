@@ -2,6 +2,7 @@
 import "../fonts/JetBrainsMono-Regular.ttf";
 import "../fonts/JetBrainsMono-Bold.ttf";
 import { Theme } from "theme.slint";
+import { Label, Small, Button } from "widgets.slint";
 import { MainView, SideRow, MessageRow, Attachment, Invitation, Reader, AccountsWindow, AccountRow, AddAccount, ComposeView, Recipient, Suggestion } from "main.slint";
 export { Theme, SideRow, MessageRow, Attachment, Invitation, Reader, AccountRow, Recipient, Suggestion }
 
@@ -24,6 +25,8 @@ export component MailWindow inherits Window {
     in-out property <string> status-right <=> view.status-right;
     in-out property <string> search-text <=> view.search-text;
     in-out property <bool> has-accounts <=> view.has-accounts;
+    // From the menus only.
+    callback mark-unread;
     callback compose <=> view.compose;
     callback reply <=> view.reply;
     callback reply-all <=> view.reply-all;
@@ -78,6 +81,7 @@ export component ComposeWindow inherits Window {
     callback pick-from <=> view.pick-from;
     callback remove-attachment <=> view.remove-attachment;
     callback changed <=> view.changed;
+    public function focus-to() { view.focus-to(); }
     view := ComposeView { }
 }
 
@@ -114,4 +118,56 @@ export component AddAccountWin inherits Window {
     callback add <=> view.add;
     callback cancel <=> view.cancel;
     view := AddAccount { }
+}
+
+// Help > About Mail. Flectar's TRADEMARKS.md asks a modified version to say what it is based on.
+export component AboutWin inherits Window {
+    in property <string> version;
+    in property <string> source;
+    callback dismiss;
+    title: "About Mail";
+    preferred-width: 358px;
+    default-font-family: Theme.family;
+    background: Theme.bg;
+    VerticalLayout {
+        padding: 8px;
+        spacing: 4px;
+        Label { text: "Mail " + root.version; font-weight: 700; }
+        Label { text: "The email app of MeoOS."; }
+        Small { text: "Copyright 2026 Pixalab Team."; }
+        Small { text: "Based on Flectar Mail; not made or supported by Flectar."; wrap: word-wrap; overflow: clip; }
+        Small { text: "Licence: GNU Affero General Public License, version 3. The licences of the parts it is made of are in the file NOTICES in its folder."; wrap: word-wrap; overflow: clip; }
+        Small { text: "Source: " + root.source; wrap: word-wrap; overflow: clip; }
+        HorizontalLayout {
+            padding-top: 4px;
+            alignment: end;
+            Button { text: "Close"; primary: true; clicked => { root.dismiss(); } }
+        }
+    }
+}
+
+// Help > Keyboard shortcuts: the keys of the menus.
+export struct ShortcutRow { action: string, keys: string }
+
+export component ShortcutsWin inherits Window {
+    in property <[ShortcutRow]> rows;
+    callback dismiss;
+    title: "Keyboard shortcuts";
+    preferred-width: 358px;
+    default-font-family: Theme.family;
+    background: Theme.bg;
+    VerticalLayout {
+        padding: 8px;
+        spacing: 0px;
+        for row in root.rows: HorizontalLayout {
+            height: 22px;
+            Label { text: row.action; horizontal-stretch: 1; }
+            Small { text: row.keys; horizontal-stretch: 0; }
+        }
+        HorizontalLayout {
+            padding-top: 8px;
+            alignment: end;
+            Button { text: "Close"; primary: true; clicked => { root.dismiss(); } }
+        }
+    }
 }

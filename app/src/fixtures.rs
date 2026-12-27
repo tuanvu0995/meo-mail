@@ -121,6 +121,13 @@ pub fn fill_main(w: &MailWindow, board: &str) {
     if board == "invite" {
         w.set_message_current(0);
         w.set_reader(invite());
+    } else if board == "long" {
+        w.set_message_current(1);
+        w.set_reader(Reader {
+            subject: s("Photos from the lake, the walk back through the pine wood and the long evening at the boat house"),
+            to: s("sen@example.com, Minh Le <minh@example.net>, Mina Tran <mina@example.org>, Hoa Nguyen <hoa@example.com>, City Library <books@library.example>"),
+            ..photos()
+        });
     } else {
         w.set_message_current(1);
         w.set_reader(photos());

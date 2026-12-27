@@ -122,7 +122,8 @@ component InvitationCard inherits Rectangle {
     border-color: Theme.line;
     background: Theme.surface;
     VerticalLayout {
-        padding: 8px;
+        // 8 px inside the 1 px border.
+        padding: 9px;
         spacing: 6px;
         HorizontalLayout {
             spacing: 8px;
@@ -157,10 +158,11 @@ component ReaderView inherits Rectangle {
                 padding-top: 6px;
                 padding-left: 8px;
                 padding-right: 8px;
-                padding-bottom: 8px;
+                // 8 px, and the 1 px line under it.
+                padding-bottom: 9px;
                 Rectangle {
                     height: 24px;
-                    Label { y: 0; height: 20px; text: reader.subject; font-weight: 700; }
+                    Label { x: 0; y: 0; width: parent.width; height: 20px; text: reader.subject; font-weight: 700; }
                 }
                 HorizontalLayout {
                     padding-top: 4px;
@@ -196,7 +198,8 @@ component ReaderView inherits Rectangle {
         body := Flickable {
             vertical-stretch: 1;
             VerticalLayout {
-                padding-top: 12px;
+                // 20 px from an invitation card's lower edge to the first line's text (design check 09:55).
+                padding-top: reader.invitation.shown ? 16px : 12px;
                 padding-left: 8px;
                 padding-right: 16px;
                 padding-bottom: 12px;
@@ -226,7 +229,10 @@ component ReaderView inherits Rectangle {
                     clicked => { root.open-attachment(a.key); }
                 }
                 Rectangle { horizontal-stretch: 1; }
-                Button { y: 3px; pad: 10px; text: "Save all"; clicked => { root.save-all(); } }
+                if reader.attachments.length > 1: Rectangle {
+                    width: save.preferred-width;
+                    save := Button { y: (parent.height - 20px) / 2; height: 20px; pad: 10px; text: "Save all"; clicked => { root.save-all(); } }
+                }
             }
         }
     }

@@ -10,6 +10,11 @@ fn folder() -> Option<PathBuf> {
 }
 
 fn book() -> Option<vcard::AddressBook> {
+    // The sandbox keeps the folder closed until the user allows Contacts (asked once, then remembered).
+    #[cfg(feature = "meoos")]
+    if !crate::platform::meoos::ask_permission(21) {
+        return None;
+    }
     vcard::AddressBook::load(&folder()?).ok()
 }
 

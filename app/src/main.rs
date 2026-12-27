@@ -1,11 +1,18 @@
 //! Mail, the email app of MeoOS (docs/architecture.md).
 
+mod about;
 mod accounts;
 mod compose;
 mod contacts;
 mod core_bridge;
 mod fixtures;
 mod mail;
+mod menus;
+#[cfg(feature = "meoos")]
+mod platform {
+    pub mod meoos;
+    mod realpath;
+}
 mod secrets;
 mod shot;
 mod theme;
@@ -30,7 +37,7 @@ use slint::ComponentHandle;
 use std::path::PathBuf;
 
 fn usage() -> ! {
-    eprintln!("usage: meo-mail [--shot <inbox|invite|compose|accounts|add|wrong|servers|empty> <light|dark> <out.png>]");
+    eprintln!("usage: meo-mail [--shot <inbox|invite|long|inactive|compose|caret|accounts|add|wrong|servers|empty> <light|dark> <out.png>]");
     std::process::exit(2);
 }
 
@@ -39,11 +46,21 @@ fn shot(board: &str, look: &str, out: PathBuf) -> anyhow::Result<()> {
     let look = theme::Look { dark: look == "dark", ..Default::default() };
     shot::window();
     let (rgba, w, h) = match board {
-        "inbox" | "invite" => {
+        "inbox" | "invite" | "long" | "inactive" => {
+            let look = theme::Look { active: board != "inactive", ..look };
             let win = ui::MailWindow::new()?;
             theme::apply(&win, look);
             fixtures::fill_main(&win, board);
             (shot::render(&win, 1150, 638), 1150, 638)
+        }
+        "caret" => {
+            let win = ui::ComposeWindow::new()?;
+            theme::apply(&win, look);
+            fixtures::fill_compose(&win);
+            win.set_to_typing("".into());
+            win.set_suggestions(slint::ModelRc::default());
+            win.invoke_focus_to();
+            (shot::render(&win, 638, 455), 638, 455)
         }
         "empty" => {
             let win = ui::MailWindow::new()?;
@@ -92,16 +109,45 @@ fn shot(board: &str, look: &str, out: PathBuf) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The manifest of the sandbox (MeoOS docs/sandbox-design.md, "Manifest"): an ELF note of owner `c3os`, type 1,
+/// with what Mail may ask for: the network (2), the clipboard (3), notifications (8), the Downloads folder (12,
+/// saving attachments). The contacts permission (21, address suggestions) exists only on MeoOS's branch `handoff`;
+/// a bit the system does not know makes the manifest invalid (SBX_E_BITS), so it is added when that branch lands.
+#[cfg(feature = "meoos")]
+#[used]
+#[unsafe(link_section = ".note.c3os")]
+static MANIFEST: [u32; 9] = [5, 16, 1, u32::from_le_bytes(*b"c3os"), 0, 1 | 16 << 16, REQUESTS, 0, 0];
+#[cfg(feature = "meoos")]
+const REQUESTS: u32 = 1 << 2 | 1 << 3 | 1 << 8 | 1 << 12;
+
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.as_slice() {
         [flag, board, look, out] if flag == "--shot" => shot(board, look, PathBuf::from(out)),
         [] => {
+            #[cfg(feature = "meoos")]
+            {
+                use platform::meoos;
+                meoos::init()?;
+                // Without the network Mail still shows what it has stored; the core reports each failed connection.
+                meoos::ask_permission(2);
+                let look = |dark: bool| theme::Look {
+                    dark,
+                    accent: meoos::setting("ui.accent", 0).clamp(0, 6) as usize,
+                    active: true,
+                };
+                theme::set_current(look(meoos::setting("ui.dark", 0) != 0));
+                meoos::on_theme(move |dark, _rgb| {
+                    let l = look(dark);
+                    theme::changed(theme::Change::System { dark: l.dark, accent: l.accent });
+                });
+                meoos::on_focus(|window, active| theme::changed(theme::Change::Focus(window, active)));
+            }
             let data = core_bridge::data_dir();
             std::fs::create_dir_all(&data)?;
             let started = core_bridge::start(data)?;
             let win = ui::MailWindow::new()?;
-            theme::apply(&win, theme::current());
+            theme::follow(&win);
             let mail = mail::Mail::new(win.clone_strong(), started.bridge.clone());
             mail.refresh();
             win.run()?;

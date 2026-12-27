@@ -102,3 +102,59 @@ pub fn current() -> Look {
 pub fn set_current(look: Look) {
     CURRENT.with(|c| c.set(look));
 }
+
+/// What changes the look of open windows.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(feature = "meoos"), allow(dead_code))]
+pub enum Change<'a> {
+    /// The system's theme: light or dark, and the accent.
+    System { dark: bool, accent: usize },
+    /// A window got or lost the focus.
+    Focus(&'a slint::Window, bool),
+}
+
+type Follower = Box<dyn Fn(Change) -> bool>;
+
+thread_local! {
+    static FOLLOWERS: std::cell::RefCell<Vec<Follower>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// Gives `window` the current look and keeps it following changes until the window is gone.
+pub fn follow<T: ComponentHandle + 'static>(window: &T)
+where
+    for<'a> Theme<'a>: slint::Global<'a, T>,
+{
+    apply(window, current());
+    let weak = window.as_weak();
+    let active = std::cell::Cell::new(true);
+    FOLLOWERS.with(|f| {
+        f.borrow_mut().push(Box::new(move |change| {
+            let Some(w) = weak.upgrade() else { return false };
+            match change {
+                Change::System { .. } => apply(&w, Look { active: active.get(), ..current() }),
+                Change::Focus(of, on) if std::ptr::eq(w.window(), of) => {
+                    active.set(on);
+                    apply(&w, Look { active: on, ..current() });
+                }
+                Change::Focus(..) => {}
+            }
+            true
+        }))
+    });
+}
+
+/// Applies a change to every window that follows the look.
+#[cfg_attr(not(feature = "meoos"), allow(dead_code))]
+pub fn changed(change: Change) {
+    if let Change::System { dark, accent } = change {
+        set_current(Look { dark, accent, active: true });
+    }
+    // The followers are taken out while they run: applying a look may create or drop windows.
+    let mut list = FOLLOWERS.with(|f| std::mem::take(&mut *f.borrow_mut()));
+    list.retain(|follower| follower(change));
+    FOLLOWERS.with(|f| {
+        let mut f = f.borrow_mut();
+        list.append(&mut f);
+        *f = list;
+    });
+}

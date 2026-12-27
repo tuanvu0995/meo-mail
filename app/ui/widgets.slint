@@ -124,14 +124,39 @@ export component Field inherits Rectangle {
         text <=> root.text;
         font-family: Theme.family;
         font-size: Theme.small; letter-spacing: Theme.small-spacing;
-        color: Theme.text;
+        // A password is typed into the same input, unseen, and shown as the design's small dots: one per
+        // character in its 7 px cell, with a caret of its own where the input's would be.
+        color: root.password ? transparent : Theme.text;
         vertical-alignment: center;
         single-line: true;
-        input-type: root.password ? InputType.password : InputType.text;
         selection-background-color: Theme.accent;
-        selection-foreground-color: Theme.on-accent;
+        selection-foreground-color: root.password ? transparent : Theme.on-accent;
         accepted => { root.accepted(self.text); }
         edited => { root.edited(self.text); }
+        cursor-position-changed(at) => { root.caret-x = at.x; }
+    }
+    property <length> caret-x;
+    if root.password: Rectangle {
+        x: input.x;
+        width: input.width;
+        clip: true;
+        for i in root.text.character-count: Text {
+            x: i * Theme.small-cell;
+            width: Theme.small-cell;
+            text: "•";
+            font-family: Theme.family;
+            font-size: Theme.small;
+            color: Theme.text;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if input.has-focus: Rectangle {
+            x: root.caret-x;
+            y: (parent.height - 14px) / 2;
+            width: 1px;
+            height: 14px;
+            background: Theme.text;
+        }
     }
 }
 

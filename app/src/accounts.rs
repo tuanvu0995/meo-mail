@@ -111,7 +111,7 @@ fn show(win: &AddAccountWin, s: &Servers) {
 /// Opens the dialog. `added` runs on the UI thread after an account was added.
 pub fn open(bridge: &Bridge, added: impl Fn() + 'static) -> anyhow::Result<AddAccountWin> {
     let win = AddAccountWin::new()?;
-    crate::theme::apply(&win, crate::theme::current());
+    crate::theme::follow(&win);
     let weak = win.as_weak();
     win.on_cancel(move || {
         if let Some(w) = weak.upgrade() {
@@ -179,6 +179,8 @@ pub fn open(bridge: &Bridge, added: impl Fn() + 'static) -> anyhow::Result<AddAc
             },
         );
     });
+    #[cfg(feature = "meoos")]
+    crate::platform::meoos::fit_to_layout(win.window());
     win.show()?;
     Ok(win)
 }
