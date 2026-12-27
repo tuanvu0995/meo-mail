@@ -31,6 +31,12 @@ struct Draft {
     edits: RefCell<u64>,
     /// The window is closing and waits for its last save.
     closing: RefCell<bool>,
+    /// The HTML of a draft opened again, and the text shown for it. Compose edits plain text only: the HTML is
+    /// saved again as it was while the text is unchanged, and dropped (with a word) at the first edit.
+    html: RefCell<Option<String>>,
+    shown_text: String,
+    /// The HTML was dropped at the first edit; every "saved" line says so.
+    html_dropped: RefCell<bool>,
     timer: slint::Timer,
 }
 
@@ -159,7 +165,7 @@ pub fn open(
     win.set_suggestions(ModelRc::new(VecModel::<Suggestion>::default()));
     win.set_status_left(s(""));
     let answers = from.as_ref().filter(|_| kind != Kind::New).map(|(m, _)| m.id);
-    start(win, bridge, accounts, kind, answers, None, files)
+    start(win, bridge, accounts, kind, answers, None, files, None)
 }
 
 /// Opens a saved draft in Compose again: one closed before, or a letter that was not sent (`note` says why).
@@ -193,16 +199,24 @@ pub fn open_draft(
     };
     win.set_subject(s(&draft.subject));
     win.set_title_text(s(if draft.subject.is_empty() { "New message" } else { &draft.subject }));
-    // The quote was saved inside the text; it stays there, as it was written.
-    win.set_body(s(draft.body_text.trim_end()));
+    // The quote was saved inside the text; it stays there, as it was written. A draft written only in HTML (on
+    // another device) shows its text.
+    let html = draft.body_html.clone().filter(|h| !h.trim().is_empty());
+    let text = match &html {
+        Some(h) if draft.body_text.trim().is_empty() => flectar_mail_core::calendar::editor::html_plain_text(h),
+        _ => draft.body_text.clone(),
+    };
+    win.set_body(s(text.trim_end()));
     win.set_quote(s(""));
     win.set_to(people(draft.to.clone()));
     win.set_cc(people(draft.cc.clone()));
+    // Bcc has no line in the design; one is shown only for a draft that has Bcc, so it is never lost unseen.
+    win.set_bcc(people(draft.bcc.clone()));
     win.set_from_addresses(ModelRc::new(VecModel::from(mine.iter().map(s).collect::<Vec<_>>())));
     win.set_from_current(account as i32);
     win.set_suggestions(ModelRc::new(VecModel::<Suggestion>::default()));
     win.set_status_left(s(note.unwrap_or_default()));
-    start(win, bridge, accounts, kind, draft.in_reply_to_message_id, draft.draft_id, draft.attachments)
+    start(win, bridge, accounts, kind, draft.in_reply_to_message_id, draft.draft_id, draft.attachments, html)
 }
 
 fn start(
@@ -213,6 +227,7 @@ fn start(
     answers: Option<i64>,
     id: Option<i64>,
     files: Vec<DraftAttachmentIn>,
+    html: Option<String>,
 ) -> anyhow::Result<()> {
     let draft = Rc::new(Draft {
         win: win.clone_strong(),
@@ -224,6 +239,9 @@ fn start(
         files: RefCell::new(files),
         edits: RefCell::new(0),
         closing: RefCell::new(false),
+        shown_text: win.get_body().to_string(),
+        html: RefCell::new(html),
+        html_dropped: RefCell::new(false),
         timer: slint::Timer::default(),
     });
     show_files(&draft);
@@ -269,10 +287,10 @@ fn args(d: &Draft) -> SaveDraftArgs {
         from: None,
         to: addresses(&w.get_to()),
         cc: addresses(&w.get_cc()),
-        bcc: Vec::new(),
+        bcc: addresses(&w.get_bcc()),
         subject: w.get_subject().to_string(),
         body_text: body,
-        body_html: None,
+        body_html: d.html.borrow().clone(),
         mode: match d.kind {
             Kind::New => "new",
             Kind::Reply | Kind::ReplyAll => "reply",
@@ -301,7 +319,8 @@ fn save(d: &Rc<Draft>, then: impl FnOnce(&Rc<Draft>, i64) + 'static) {
                     *d.id.borrow_mut() = Some(id);
                     if *d.edits.borrow() == edit {
                         let at = chrono::Local::now().format("%H:%M");
-                        d.win.set_status_left(s(format!("Draft saved {at}")));
+                        let how = if *d.html_dropped.borrow() { " as text (its HTML is not kept)" } else { "" };
+                        d.win.set_status_left(s(format!("Draft saved {at}{how}")));
                     }
                     then(&d, id);
                 }
@@ -315,8 +334,15 @@ fn save(d: &Rc<Draft>, then: impl FnOnce(&Rc<Draft>, i64) + 'static) {
     );
 }
 
+const HTML_DROPPED: &str = "This draft was written in HTML. Compose edits text only, so it is saved as text now";
+
 fn changed(d: &Rc<Draft>) {
     *d.edits.borrow_mut() += 1;
+    if d.html.borrow().is_some() && d.win.get_body() != d.shown_text.as_str() {
+        *d.html.borrow_mut() = None;
+        *d.html_dropped.borrow_mut() = true;
+        d.win.set_status_left(s(HTML_DROPPED));
+    }
     let weak = Rc::downgrade(d);
     d.timer.start(slint::TimerMode::SingleShot, std::time::Duration::from_secs(2), move || {
         if let Some(d) = weak.upgrade() {
@@ -326,12 +352,20 @@ fn changed(d: &Rc<Draft>) {
 }
 
 fn line(w: &ComposeWindow, which: i32) -> ModelRc<Recipient> {
-    if which == 0 { w.get_to() } else { w.get_cc() }
+    match which {
+        0 => w.get_to(),
+        1 => w.get_cc(),
+        _ => w.get_bcc(),
+    }
 }
 
 fn set_line(w: &ComposeWindow, which: i32, m: Vec<Recipient>) {
     let m = ModelRc::new(VecModel::from(m));
-    if which == 0 { w.set_to(m) } else { w.set_cc(m) }
+    match which {
+        0 => w.set_to(m),
+        1 => w.set_cc(m),
+        _ => w.set_bcc(m),
+    }
 }
 
 fn add_person(d: &Rc<Draft>, which: i32, a: Address) {
@@ -502,7 +536,13 @@ fn connect(d: &Rc<Draft>) {
         let Some(d) = weak.upgrade() else { return slint::CloseRequestResponse::HideWindow };
         // Changed since it was opened, and not on its way out: the window stays until the draft is saved, so
         // closing it, Quit, logging out or switching off loses no text. A save that fails keeps it open.
-        if *d.edits.borrow() > 0 && !d.win.get_sending() && !*d.closing.borrow() {
+        // While a send is being queued the window stays: it closes when the letter is safely queued, or shows why
+        // it was not.
+        if d.win.get_sending() {
+            d.win.set_status_left(s("Sending... the window closes when the letter is queued"));
+            return slint::CloseRequestResponse::KeepWindowShown;
+        }
+        if *d.edits.borrow() > 0 && !*d.closing.borrow() {
             d.timer.stop();
             *d.closing.borrow_mut() = true;
             d.win.set_status_left(s("Saving the draft..."));

@@ -84,6 +84,8 @@ export component ComposeView inherits Rectangle {
     in property <[Recipient]> cc;
     in-out property <string> to-typing;
     in-out property <string> cc-typing;
+    // Bcc of a draft opened again; its line shows only when there is one.
+    in-out property <[Recipient]> bcc;
     in-out property <string> subject;
     in-out property <string> body;
     in property <string> quote;
@@ -169,6 +171,18 @@ export component ComposeView inherits Rectangle {
                 remove(i) => { root.remove(1, i); }
                 typed(t) => { root.typed(1, t); }
                 commit(t) => { root.commit(1, t); }
+            }
+        }
+        if root.bcc.length > 0: FieldRow {
+            label: "Bcc";
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                for p[i] in root.bcc: PersonChip {
+                    y: 3px;
+                    text: p.name != "" ? p.name : p.address;
+                    remove => { root.remove(2, i); }
+                }
             }
         }
         FieldRow {
