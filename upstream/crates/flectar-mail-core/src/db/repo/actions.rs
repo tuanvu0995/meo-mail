@@ -435,6 +435,35 @@ pub fn scheduled_sends(conn: &Connection) -> Result<Vec<crate::models::Scheduled
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Sends that did not go out: failed for good (or with an unknown
+/// outcome), or waiting for another try after an error, such as a refused
+/// password. Only those whose draft is still here. For the app to say so.
+pub fn unsent_sends(conn: &Connection) -> Result<Vec<crate::models::ScheduledSend>> {
+    let mut statement = conn.prepare(
+        "SELECT pa.id, pa.message_id, m.thread_id, pa.account_id,
+                COALESCE(pa.not_before, 0),
+                CASE WHEN pa.state = 'failed' AND json_extract(pa.payload, '$.uncertain') = 1
+                     THEN 'uncertain' ELSE pa.state END,
+                pa.last_error
+         FROM pending_actions pa JOIN messages m ON m.id = pa.message_id
+         WHERE pa.kind = 'send'
+           AND (pa.state = 'failed' OR (pa.state = 'pending' AND pa.last_error IS NOT NULL))
+         ORDER BY pa.id",
+    )?;
+    let rows = statement.query_map([], |row| {
+        Ok(crate::models::ScheduledSend {
+            action_id: row.get(0)?,
+            draft_id: row.get(1)?,
+            thread_id: row.get(2)?,
+            account_id: row.get(3)?,
+            send_at: row.get::<_, Option<i64>>(4)?.unwrap_or_default(),
+            state: row.get(5)?,
+            error: row.get(6)?,
+        })
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// The conversations that hold a draft that waits to be sent (see
 /// [`WAITING_SEND`]).
 pub fn threads_with_waiting_sends(conn: &Connection) -> Result<std::collections::HashSet<i64>> {

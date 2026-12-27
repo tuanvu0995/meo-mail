@@ -32,3 +32,11 @@ then take the 0002 hunks out of it again (both change `src/mime/mod.rs`).
 The core wrote the From header of a sent message (and of a read receipt) as `"" <meo@example.com>` when the account
 has no name, which Mail's Add account dialog does not ask for. The patch leaves the name out when it is empty:
 `From: meo@example.com`.
+
+## 0003-unsent-sends.patch
+
+The core keeps a letter that could not be sent (refused password, refused recipient, too many failed tries) as a
+draft with a failed send in its queue, and tells the app only once, by an event. Mail must say so and open the letter
+again, also after a restart, so it needs to ask which sends did not go out. The patch adds
+`Core::unsent_sends()` (and `db::repo::actions::unsent_sends`): the sends that failed, whose outcome is unknown, or
+that wait for another try after an error, each with its draft and the last error. It changes nothing else.

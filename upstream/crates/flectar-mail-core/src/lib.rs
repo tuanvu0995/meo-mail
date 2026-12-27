@@ -9160,6 +9160,15 @@ impl Core {
             .await
     }
 
+    /// Sends that did not go out (see [`repo::actions::unsent_sends`]):
+    /// `state` "failed", "uncertain", or "pending" with the error of the last
+    /// try in `error`.
+    pub async fn unsent_sends(&self) -> Result<Vec<ScheduledSend>> {
+        self.db
+            .read(|conn| repo::actions::unsent_sends(conn))
+            .await
+    }
+
     /// Stop a draft's scheduled send. The message stays a draft, to edit or
     /// schedule again. Says whether a send was waiting, and whether another
     /// of the user's devices may still send it.
