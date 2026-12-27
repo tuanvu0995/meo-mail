@@ -53,12 +53,14 @@ component ToolButton inherits Button { pad: 8px; }
 component SideItem inherits Rectangle {
     in property <SideRow> item;
     in property <bool> selected;
+    // The side bar scrolls: the last 8 px hold the scroll bar, so names and counts end 8 px before it.
+    in property <bool> scrolling;
     callback clicked;
     height: item.kind == 0 ? 24px : item.kind == 1 ? 20px : 9px;
     background: item.kind == 0 && selected ? Theme.pick-bg : item.kind == 0 && t.has-hover ? Theme.hover : transparent;
     if item.kind == 0: HorizontalLayout {
         padding-left: 8px;
-        padding-right: 8px;
+        padding-right: scrolling ? 16px : 8px;
         spacing: 8px;
         Tile { y: 4px; tint: Theme.tile(item.tile); icon: item.icon; }
         Label { text: item.name; color: selected ? Theme.pick-fg : Theme.text; horizontal-stretch: 1; }
@@ -68,7 +70,7 @@ component SideItem inherits Rectangle {
         x: 8px;
         y: 0px;
         height: 20px;
-        width: parent.width - 16px;
+        width: parent.width - (scrolling ? 24px : 16px);
         text: item.name;
     }
     if item.kind == 2: Rectangle { y: 4px; height: 1px; background: Theme.line; }
@@ -316,7 +318,7 @@ export component MainView inherits Rectangle {
             Rectangle {
                 width: 185px;
                 background: Theme.surface;
-                Flickable {
+                side := Flickable {
                     width: 184px;
                     x: 0;
                     VerticalLayout {
@@ -326,9 +328,17 @@ export component MainView inherits Rectangle {
                         for r[i] in root.side: SideItem {
                             item: r;
                             selected: i == root.side-current;
+                            scrolling: side.content-height > side.height;
                             clicked => { root.side-current = i; root.open-side(i, r.key); }
                         }
                     }
+                }
+                ScrollBar {
+                    x: 176px;
+                    height: parent.height;
+                    content: side.content-height;
+                    view: side.height;
+                    offset <=> side.content-y;
                 }
                 Rectangle { x: parent.width - 1px; width: 1px; background: Theme.line; }
             }
