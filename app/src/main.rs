@@ -157,8 +157,12 @@ fn main() -> anyhow::Result<()> {
             {
                 use platform::meoos;
                 meoos::init()?;
-                // Without the network Mail still shows what it has stored; the core reports each failed connection.
-                meoos::ask_permission(2);
+                // Mail has one process, the window's: the core runs on its threads, so this question is asked by
+                // the process that may ask, before the core connects. Without the network Mail still shows what it
+                // has stored, and the status bar says where to allow it.
+                if !meoos::ask_permission(2) {
+                    mail::NETWORK_DENIED.store(true, std::sync::atomic::Ordering::Relaxed);
+                }
                 let look = |dark: bool| theme::Look {
                     dark,
                     accent: meoos::setting("ui.accent", 0).clamp(0, 6) as usize,

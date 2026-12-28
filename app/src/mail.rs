@@ -642,6 +642,7 @@ impl Mail {
         let wrong = st.wrong_passwords.iter().chain(st.smtp_refused.iter()).find_map(|id| st.accounts.iter().find(|a| a.id == *id));
         let line = match (wrong, st.waiting.line()) {
             (Some(a), _) => format!("Wrong password for {}", a.email),
+            _ if network_denied(None) => NETWORK_NOT_ALLOWED.to_string(),
             (None, Some(line)) => line,
             (None, None) if st.unread == 0 => String::new(),
             (None, None) => format!("{} unread", st.unread),
@@ -1155,6 +1156,9 @@ impl Mail {
                 self.refresh();
             }
             CoreEvent::MailNew { .. } | CoreEvent::MailUpdated { .. } => {
+                if network_denied(None) {
+                    network_denied(Some(false));
+                }
                 let st = self.state.borrow();
                 let reload = st.mails.len() <= PAGE as usize;
                 drop(st);
@@ -1178,10 +1182,19 @@ impl Mail {
             }
             CoreEvent::AccountState { account_id, sync_error: Some(ref e), .. } => {
                 eprintln!("meo-mail: account {account_id}: {e}");
+                let why = accounts::short_error(e);
+                if why == NETWORK_NOT_ALLOWED {
+                    network_denied(Some(true));
+                }
                 self.wrong_password(account_id, false);
-                self.window.set_status_right(s(accounts::short_error(e)));
+                self.idle_status();
+                // A refused network is said on the left, with where to allow it; not twice.
+                self.window.set_status_right(s(if network_denied(None) { String::new() } else { why }));
             }
-            CoreEvent::AccountState { account_id, .. } => self.wrong_password(account_id, false),
+            CoreEvent::AccountState { account_id, .. } => {
+                network_denied(Some(false));
+                self.wrong_password(account_id, false);
+            }
             // "paused" and "retrying" carry the error: the core may not have written it yet when it says so.
             // Every kind of action says "paused" and "retrying"; check_sends keeps the sends.
             CoreEvent::ActionState { action_id, state, error } if matches!(state.as_str(), "paused" | "retrying") => {
@@ -1633,6 +1646,19 @@ fn hand_file(path: &str, mime: &str) -> Result<(), Handed> {
 #[cfg(not(feature = "meoos"))]
 fn hand_file(_path: &str, _mime: &str) -> Result<(), Handed> {
     Err(Handed::NoApp)
+}
+
+/// Set when the network permission is refused (Deny in the question or in Settings); cleared when an account
+/// reaches its server again.
+pub static NETWORK_DENIED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub const NETWORK_NOT_ALLOWED: &str = "Mail may not use the network: allow it in Settings > Privacy";
+
+fn network_denied(on: Option<bool>) -> bool {
+    use std::sync::atomic::Ordering::Relaxed;
+    if let Some(on) = on {
+        NETWORK_DENIED.store(on, Relaxed);
+    }
+    NETWORK_DENIED.load(Relaxed)
 }
 
 /// Whether Mail may write in Downloads (asked once by the sandbox, then remembered).

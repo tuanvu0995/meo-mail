@@ -83,7 +83,10 @@ pub fn args(email: &str, password: &str, s: &Servers) -> AddPasswordAccountArgs 
 /// Short words for the dialog from the core's error text.
 pub fn short_error(error: &str) -> String {
     let e = error.to_ascii_lowercase();
-    if e.contains("auth") || e.contains("password") || e.contains("credential") || e.contains("login") {
+    // The sandbox refused the network (EACCES): the user answered Deny, or Settings says Deny.
+    if e.contains("permission denied") || e.contains("os error 13") {
+        crate::mail::NETWORK_NOT_ALLOWED.into()
+    } else if e.contains("auth") || e.contains("password") || e.contains("credential") || e.contains("login") {
         "Wrong password".into()
     } else if e.contains("certificate") {
         "Untrusted certificate".into()
@@ -713,5 +716,7 @@ mod tests {
     fn errors_are_short() {
         assert_eq!(short_error("IMAP: AUTHENTICATIONFAILED Invalid credentials"), "Wrong password");
         assert_eq!(short_error("connection refused"), "Cannot reach the server");
+        let denied = "imap error: connect 10.0.2.2:3143: Permission denied (os error 13)";
+        assert_eq!(short_error(denied), crate::mail::NETWORK_NOT_ALLOWED);
     }
 }
