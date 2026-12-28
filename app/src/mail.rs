@@ -44,6 +44,13 @@ struct State {
     files: std::collections::HashMap<i64, String>,
     /// Accounts whose "Wrong password" dialog is open, and the dialogs.
     asking_password: std::collections::HashSet<i64>,
+    /// Accounts whose "Wrong password" dialog was cancelled: not asked again until Mail starts again or a send the
+    /// user just made is refused.
+    password_declined: std::collections::HashSet<i64>,
+    /// Accounts whose password the server refused, until it takes one again.
+    wrong_passwords: std::collections::BTreeSet<i64>,
+    /// An account was shown before its first sync listed its folders: the next sync news reads them again.
+    folders_missing: bool,
     password_windows: Vec<(i64, AddAccountWin)>,
     /// What the button beside the attachment note does.
     attach_next: AttachNext,
@@ -120,7 +127,7 @@ impl Waiting {
         let (note, _) = self.lines.values().next_back()?;
         Some(match self.lines.len() {
             1 => note.clone(),
-            n => format!("{n} letters not sent yet. {note}"),
+            n => format!("{n} letters not sent yet"),
         })
     }
 }
@@ -403,11 +410,15 @@ impl Mail {
         let done = self.later(|m: &Rc<Mail>, r: anyhow::Result<(Vec<Account>, Vec<FolderInfo>, Vec<MailboxBadgeCounts>, std::collections::HashMap<i64, String>)>| match r {
             Ok((accounts, folders, counts, signatures)) => {
                 compose::set_signatures(signatures);
-                for a in accounts.iter().filter(|a| a.sync_state == "needs_reauth") {
-                    m.ask_password(a.id);
-                }
+                let refused: Vec<i64> =
+                    accounts.iter().filter(|a| a.sync_state == "needs_reauth").map(|a| a.id).collect();
                 let first = !accounts.is_empty() && !m.state.borrow().sends_checked;
+                m.state.borrow_mut().wrong_passwords = refused.iter().copied().collect();
                 m.show_folders(accounts, folders, counts);
+                m.idle_status();
+                for id in refused {
+                    m.ask_password(id);
+                }
                 // After a restart too: a letter that failed is opened again in Compose.
                 if first {
                     m.state.borrow_mut().sends_checked = true;
@@ -443,12 +454,14 @@ impl Mail {
             SideRow { kind: 0, name: s("Starred"), icon: s("star"), tile: 2, ..Default::default() },
         ];
         let mut places = vec![Place::AllInboxes, Place::Starred];
+        let mut missing = false;
         for a in &accounts {
             rows.push(SideRow { kind: 2, ..Default::default() });
             places.push(Place::AllInboxes);
             rows.push(SideRow { kind: 1, name: s(&a.email), ..Default::default() });
             places.push(Place::AllInboxes);
             let mut mine: Vec<&FolderInfo> = folders.iter().filter(|f| f.account_id == a.id && f.selectable).collect();
+            missing |= mine.is_empty();
             mine.sort_by_key(|f| (role_rank(f.role.as_deref()), f.display_name.to_lowercase()));
             for f in mine {
                 let (icon, tile) = role_icon(f.role.as_deref().unwrap_or(""));
@@ -473,6 +486,7 @@ impl Mail {
             let mut st = self.state.borrow_mut();
             st.places = places;
             st.accounts = accounts;
+            st.folders_missing = missing;
             st.unread = all;
         }
         self.idle_status();
@@ -606,10 +620,13 @@ impl Mail {
     /// A send that waits to go again is said first, so its line never gives way to the unread count.
     fn idle_status(&self) {
         let st = self.state.borrow();
-        let line = match st.waiting.line() {
-            Some(line) => line,
-            None if st.unread == 0 => String::new(),
-            None => format!("{} unread", st.unread),
+        // A refused password says only that, for the first such account (design 28/12 01:57).
+        let wrong = st.wrong_passwords.iter().find_map(|id| st.accounts.iter().find(|a| a.id == *id));
+        let line = match (wrong, st.waiting.line()) {
+            (Some(a), _) => format!("Wrong password for {}", a.email),
+            (None, Some(line)) => line,
+            (None, None) if st.unread == 0 => String::new(),
+            (None, None) => format!("{} unread", st.unread),
         };
         drop(st);
         self.window.set_status_left(s(line));
@@ -617,9 +634,22 @@ impl Mail {
 
     /// The check `seen` found the send `action_id` waiting for another try, for the reason `why`.
     fn send_waits(&self, action_id: i64, why: &str, seen: u64) {
-        let note = format!("Not sent yet, Mail tries again: {why}");
+        // The server's words go to the log; the status bar says only that the letter waits (design 28/12 01:57).
+        eprintln!("meo-mail: send {action_id} waits: {why}");
+        let note = "Not sent yet".to_string();
         self.state.borrow_mut().waiting.set(action_id, note, seen);
         self.idle_status();
+    }
+
+    /// The server refused (`on`) or took the account's password: the status bar says so.
+    fn wrong_password(&self, account_id: i64, on: bool) {
+        let changed = {
+            let mut st = self.state.borrow_mut();
+            if on { st.wrong_passwords.insert(account_id) } else { st.wrong_passwords.remove(&account_id) }
+        };
+        if changed {
+            self.idle_status();
+        }
     }
 
     /// The send `action_id` went out or was refused for good: its line goes.
@@ -993,6 +1023,13 @@ impl Mail {
 
     fn on_event(self: &Rc<Self>, event: CoreEvent) {
         match event {
+            // A new account's folders arrive with its first sync; no event names them.
+            CoreEvent::MailNew { .. } | CoreEvent::MailUpdated { .. } | CoreEvent::AccountCaughtUp { .. }
+                if self.state.borrow().folders_missing =>
+            {
+                self.state.borrow_mut().folders_missing = false;
+                self.refresh();
+            }
             CoreEvent::MailNew { .. } | CoreEvent::MailUpdated { .. } => {
                 let st = self.state.borrow();
                 let reload = st.mails.len() <= PAGE as usize;
@@ -1007,14 +1044,20 @@ impl Mail {
             // Said when an account goes, with its sends.
             CoreEvent::SendPermissionsChanged => self.forget_gone_sends(),
             // The server refused the password: ask for the new one (once until it is saved or the dialog closed).
+            // The server's words go to the log, never to the status bar (design 28/12 01:57).
             CoreEvent::AccountState { account_id, ref sync_state, .. } if sync_state == "needs_reauth" => {
-                self.ask_password(account_id);
-                if let CoreEvent::AccountState { sync_error: Some(e), .. } = event {
-                    self.window.set_status_right(s(e));
+                if let CoreEvent::AccountState { sync_error: Some(e), .. } = &event {
+                    eprintln!("meo-mail: account {account_id}: {e}");
                 }
+                self.wrong_password(account_id, true);
+                self.ask_password(account_id);
             }
-            CoreEvent::AccountState { sync_error: Some(e), .. } => self.window.set_status_right(s(e)),
-            CoreEvent::AccountState { .. } => {}
+            CoreEvent::AccountState { account_id, sync_error: Some(ref e), .. } => {
+                eprintln!("meo-mail: account {account_id}: {e}");
+                self.wrong_password(account_id, false);
+                self.window.set_status_right(s(accounts::short_error(e)));
+            }
+            CoreEvent::AccountState { account_id, .. } => self.wrong_password(account_id, false),
             // "paused" and "retrying" carry the error: the core may not have written it yet when it says so.
             // Every kind of action says "paused" and "retrying"; check_sends keeps the sends.
             CoreEvent::ActionState { action_id, state, error } if matches!(state.as_str(), "paused" | "retrying") => {
@@ -1186,13 +1229,17 @@ impl Mail {
 
     /// The server refused the account's password: the "Wrong password" dialog, once at a time per account.
     fn ask_password(self: &Rc<Self>, account_id: i64) {
-        if !self.state.borrow_mut().asking_password.insert(account_id) {
-            return;
+        {
+            let mut st = self.state.borrow_mut();
+            if st.password_declined.contains(&account_id) || !st.asking_password.insert(account_id) {
+                return;
+            }
         }
         let me = self.weak();
         let shown = accounts::ask_password(&self.bridge, account_id, move || {
             if let Some(m) = me.upgrade() {
                 m.password_asked(account_id);
+                m.wrong_password(account_id, false);
                 m.window.set_status_right(s("Password saved"));
                 m.check_sends(None, None);
             }
@@ -1202,7 +1249,7 @@ impl Mail {
                 let me = self.weak();
                 win.window().on_close_requested(move || {
                     if let Some(m) = me.upgrade() {
-                        m.password_asked(account_id);
+                        m.password_declined(account_id);
                     }
                     slint::CloseRequestResponse::HideWindow
                 });
@@ -1213,7 +1260,7 @@ impl Mail {
                         let _ = w.hide();
                     }
                     if let Some(m) = me.upgrade() {
-                        m.password_asked(account_id);
+                        m.password_declined(account_id);
                     }
                 });
                 self.state.borrow_mut().password_windows.push((account_id, win));
@@ -1235,10 +1282,22 @@ impl Mail {
         });
     }
 
-    /// A send paused because SMTP refused the password: ask for it on the send's account.
+    /// Cancel or close on the "Wrong password" dialog: that account is not asked again for now.
+    fn password_declined(self: &Rc<Self>, account_id: i64) {
+        self.state.borrow_mut().password_declined.insert(account_id);
+        self.password_asked(account_id);
+    }
+
+    /// A send paused because SMTP refused the password: ask for it on the send's account. A send not seen
+    /// waiting before is one the user just made: it asks again even after Cancel.
     fn ask_password_for_send(self: &Rc<Self>, action_id: i64) {
+        let fresh = !self.state.borrow().waiting.lines.contains_key(&action_id);
         let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<Option<i64>>| {
             if let Ok(Some(account)) = r {
+                if fresh {
+                    m.state.borrow_mut().password_declined.remove(&account);
+                }
+                m.wrong_password(account, true);
                 m.ask_password(account);
             }
         });
@@ -1508,7 +1567,7 @@ mod tests {
         w.set(8, "Not sent yet: c".into(), again);
         assert_eq!(w.line().as_deref(), Some("Not sent yet: c"));
         w.set(9, "Not sent yet: d".into(), again);
-        assert_eq!(w.line().as_deref(), Some("2 letters not sent yet. Not sent yet: d"));
+        assert_eq!(w.line().as_deref(), Some("2 letters not sent yet"));
 
         // Ended: an older answer does not bring it back; a newer check (the letter queued again) does.
         assert!(w.end(8));

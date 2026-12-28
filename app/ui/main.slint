@@ -346,9 +346,9 @@ export component MainView inherits Rectangle {
                 ToolButton { y: 4px; text: "Reply all"; icon: "replyall"; enabled: reader.shown; clicked => { root.reply-all(); } }
                 ToolButton { y: 4px; text: "Forward"; icon: "forward"; enabled: reader.shown; clicked => { root.forward(); } }
                 VSep { y: 6px; }
-                IconButton { y: 4px; icon: "archive"; tip: "Archive"; clicked => { root.archive(); } }
-                IconButton { y: 4px; icon: "junk"; tip: "Junk"; clicked => { root.junk(); } }
-                IconButton { y: 4px; icon: "bin"; tip: "Move to Trash"; clicked => { root.trash(); } }
+                IconButton { y: 4px; icon: "archive"; tip: "Archive"; enabled: reader.shown; clicked => { root.archive(); } }
+                IconButton { y: 4px; icon: "junk"; tip: "Junk"; enabled: reader.shown; clicked => { root.junk(); } }
+                IconButton { y: 4px; icon: "bin"; tip: "Move to Trash"; enabled: reader.shown; clicked => { root.trash(); } }
                 Rectangle { horizontal-stretch: 1; }
                 Field {
                     y: 4px;

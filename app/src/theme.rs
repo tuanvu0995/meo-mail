@@ -64,6 +64,9 @@ where
         t.set_hover(c(DS_DARK_HOVER));
         t.set_on_accent(c(DS_DARK_ON_ACCENT));
         t.set_danger(c(DS_DARK_DANGER));
+        t.set_on_danger(c(DS_DARK_ON_DANGER));
+        t.set_danger_hover(c(DS_DARK_DANGER_HOVER));
+        t.set_danger_pressed(c(DS_DARK_DANGER_PRESSED));
         t.set_accent_hover(c(DS_DARK_DEFAULT_HOVER));
         t.set_accent_pressed(c(DS_DARK_DEFAULT_PRESSED));
     } else {
@@ -76,6 +79,9 @@ where
         t.set_hover(c(DS_LIGHT_HOVER));
         t.set_on_accent(c(DS_LIGHT_ON_ACCENT));
         t.set_danger(c(DS_LIGHT_DANGER));
+        t.set_on_danger(c(DS_LIGHT_ON_DANGER));
+        t.set_danger_hover(c(DS_LIGHT_DANGER_HOVER));
+        t.set_danger_pressed(c(DS_LIGHT_DANGER_PRESSED));
         t.set_accent_hover(c(DS_LIGHT_DEFAULT_HOVER));
         t.set_accent_pressed(c(DS_LIGHT_DEFAULT_PRESSED));
     }

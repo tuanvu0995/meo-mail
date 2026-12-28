@@ -190,7 +190,7 @@ export component RemoveAccount inherits Rectangle {
                 spacing: 4px;
                 alignment: end;
                 Button { pad: 10px; text: "Cancel"; ring: root.ring == 0; clicked => { root.cancel(); } }
-                Button { pad: 10px; text: "Remove"; danger: true; ring: root.ring == 1; enabled: !root.busy; clicked => { root.remove(); } }
+                Button { pad: 10px; text: "Remove"; destructive: true; ring: root.ring == 1; enabled: !root.busy; clicked => { root.remove(); } }
             }
         }
     }

@@ -205,8 +205,12 @@ pub struct Accounts {
     bridge: Bridge,
     shown: RefCell<Vec<Shown>>,
     changed: Rc<dyn Fn()>,
-    /// Name and signature are saved a moment after the last key.
-    typing: RefCell<HashMap<(i64, &'static str), slint::Timer>>,
+    /// Name and signature are saved a moment after the last key: the timer and the text.
+    typing: RefCell<HashMap<(i64, &'static str), (slint::Timer, String)>>,
+    /// Saves of name or signature not yet answered.
+    saving: std::cell::Cell<usize>,
+    /// Closing (the close button or Quit): the window goes when the typed text is saved.
+    closing: std::cell::Cell<bool>,
     remove: RefCell<Option<RemoveAccountWin>>,
     servers: RefCell<Option<AddAccountWin>>,
 }
@@ -218,6 +222,7 @@ thread_local! {
 /// File > Accounts: shows the window, or brings back the one open.
 pub fn open_window(bridge: &Bridge, changed: impl Fn() + 'static) -> anyhow::Result<()> {
     if let Some(open) = OPEN.with(|o| o.borrow().clone()) {
+        open.closing.set(false);
         open.load();
         open.win.show()?;
         #[cfg(feature = "meoos")]
@@ -232,6 +237,8 @@ pub fn open_window(bridge: &Bridge, changed: impl Fn() + 'static) -> anyhow::Res
         shown: RefCell::new(Vec::new()),
         changed: Rc::new(changed),
         typing: RefCell::new(HashMap::new()),
+        saving: std::cell::Cell::new(0),
+        closing: std::cell::Cell::new(false),
         remove: RefCell::new(None),
         servers: RefCell::new(None),
     });
@@ -264,7 +271,15 @@ pub fn open_window(bridge: &Bridge, changed: impl Fn() + 'static) -> anyhow::Res
             m.ask_remove(id);
         }
     });
-    me.win.window().on_close_requested(|| {
+    // Text typed in the last moment is saved first: the window (and with Quit, Mail) stays until it is.
+    let weak = Rc::downgrade(&me);
+    me.win.window().on_close_requested(move || {
+        if let Some(m) = weak.upgrade() {
+            if m.save_typed() || m.saving.get() > 0 {
+                m.closing.set(true);
+                return slint::CloseRequestResponse::KeepWindowShown;
+            }
+        }
         OPEN.with(|o| o.borrow_mut().take());
         slint::CloseRequestResponse::HideWindow
     });
@@ -366,24 +381,51 @@ impl Accounts {
                 let what: &'static str = if setting == "name" { "name" } else { "signature" };
                 let weak = Rc::downgrade(self);
                 let timer = slint::Timer::default();
+                let typed = value.clone();
                 timer.start(slint::TimerMode::SingleShot, std::time::Duration::from_millis(700), move || {
                     if let Some(m) = weak.upgrade() {
                         m.typing.borrow_mut().remove(&(id, what));
-                        m.save_text(id, what, value.clone());
+                        m.save_text(id, what, typed.clone());
                     }
                 });
-                self.typing.borrow_mut().insert((id, what), timer);
+                self.typing.borrow_mut().insert((id, what), (timer, value));
             }
             _ => {}
         }
     }
 
+    /// Saves the name or signature typed in the last moment now (the window closes, or Mail quits). True when
+    /// there was some.
+    fn save_typed(self: &Rc<Self>) -> bool {
+        let pending: Vec<_> = self.typing.borrow_mut().drain().collect();
+        let any = !pending.is_empty();
+        for ((id, what), (timer, value)) in pending {
+            timer.stop();
+            self.save_text(id, what, value);
+        }
+        any
+    }
+
+    /// A save of name or signature was answered: a closing window goes once all are.
+    fn text_saved(self: &Rc<Self>) {
+        self.saving.set(self.saving.get().saturating_sub(1));
+        if self.saving.get() == 0 && self.closing.get() {
+            let _ = self.win.hide();
+            OPEN.with(|o| o.borrow_mut().take());
+        }
+    }
+
     fn save_text(self: &Rc<Self>, id: i64, what: &'static str, value: String) {
         let value = value.trim().to_string();
+        self.saving.set(self.saving.get() + 1);
         if what == "name" {
-            self.bridge.run(move |core| async move { Ok::<_, anyhow::Error>(core.set_account_name(id, &value).await?) }, |r| {
+            let weak = Rc::downgrade(self);
+            self.bridge.run(move |core| async move { Ok::<_, anyhow::Error>(core.set_account_name(id, &value).await?) }, move |r| {
                 if let Err(e) = r {
                     eprintln!("meo-mail: account name: {e:#}");
+                }
+                if let Some(m) = weak.upgrade() {
+                    m.text_saved();
                 }
             });
             return;
@@ -420,9 +462,15 @@ impl Accounts {
                         if let Some(s) = m.shown.borrow_mut().iter_mut().find(|s| s.account.id == id) {
                             s.signature = sig;
                         }
+                        m.text_saved();
                     }
                 }
-                Err(e) => eprintln!("meo-mail: signature: {e:#}"),
+                Err(e) => {
+                    eprintln!("meo-mail: signature: {e:#}");
+                    if let Some(m) = weak.upgrade() {
+                        m.text_saved();
+                    }
+                }
             },
         );
     }

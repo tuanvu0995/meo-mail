@@ -257,9 +257,7 @@ impl Native {
         if id < 0 {
             return Err(PlatformError::Other(format!("cannot open a window (error {})", -id)));
         }
-        let native = Native { id, surface, edge: frame_edge(surface.w) };
-        native.control(CTL_RESIZABLE, [0; 4]);
-        Ok(native)
+        Ok(Native { id, surface, edge: frame_edge(surface.w) })
     }
 
     fn control(&self, op: c_long, [a, b, c, d]: [c_long; 4]) -> c_long {
@@ -590,6 +588,10 @@ impl WindowAdapter for MeoosWindow {
         }
         let size = self.wanted.get();
         let native = Native::open(&self.title.borrow(), size.width as i32, size.height as i32)?;
+        // A window that follows its layout (a dialog) has a fixed size: no Maximise, no resizing by the edges.
+        if !self.fits.get() {
+            native.control(CTL_RESIZABLE, [0; 4]);
+        }
         let (min_w, min_h) = self.min.get();
         if min_w > 0 && min_h > 0 {
             native.control(CTL_MIN_SIZE, [(min_w + 2).into(), (min_h + 1).into(), 0, 0]);
