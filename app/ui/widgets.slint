@@ -262,7 +262,7 @@ export component AttachmentChip inherits Rectangle {
         padding-right: 8px;
         spacing: 8px;
         Icon { y: (parent.height - self.height) / 2; name: "clip"; }
-        Text { text: root.name; font-family: Theme.family; font-size: Theme.small; letter-spacing: Theme.small-spacing; color: Theme.text; vertical-alignment: center; }
+        Text { text: root.name; max-width: 180px; overflow: elide; font-family: Theme.family; font-size: Theme.small; letter-spacing: Theme.small-spacing; color: Theme.text; vertical-alignment: center; }
         Text { text: root.size; font-family: Theme.family; font-size: Theme.small; letter-spacing: Theme.small-spacing; color: Theme.dim; vertical-alignment: center; }
     }
     t := TouchArea { clicked => { root.clicked(); } }

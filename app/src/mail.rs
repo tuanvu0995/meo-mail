@@ -40,6 +40,23 @@ struct State {
     /// Sends the core still tries again. The line stays until the send goes out, is refused for good or is gone
     /// (SAFETY-REVIEW-2, 1).
     waiting: Waiting,
+    /// The attachments of the message shown that were fetched: their files in the core's cache, by id.
+    files: std::collections::HashMap<i64, String>,
+    /// What the button beside the attachment note does.
+    attach_next: AttachNext,
+    /// Raised with each message shown, so a late fetch or save of an earlier one says nothing.
+    shown_turn: u64,
+}
+
+/// The button beside the attachment note.
+#[derive(Default, Clone)]
+enum AttachNext {
+    #[default]
+    Nothing,
+    /// "Save": a file Mail does not open (a program, or no app opens its type).
+    Save(Vec<i64>),
+    /// "Try again": Downloads was not allowed, or a save failed.
+    Retry(Vec<i64>),
 }
 
 /// The sends the core still tries again: for each (its action id) the line for the status bar.
@@ -338,6 +355,24 @@ impl Mail {
         w.on_add_to_calendar(move || {
             if let Some(m) = me.upgrade() {
                 m.add_to_calendar();
+            }
+        });
+        let me = self.weak();
+        w.on_open_attachment(move |key| {
+            if let Some(m) = me.upgrade() {
+                m.open_attachment(&key);
+            }
+        });
+        let me = self.weak();
+        w.on_save_all(move || {
+            if let Some(m) = me.upgrade() {
+                m.save_all();
+            }
+        });
+        let me = self.weak();
+        w.on_attach_act(move || {
+            if let Some(m) = me.upgrade() {
+                m.attach_act();
             }
         });
         let me = self.weak();
@@ -688,7 +723,7 @@ impl Mail {
             .iter()
             .filter(|a| !a.in_body)
             .map(|a| Attachment {
-                name: s(a.filename.clone().unwrap_or_else(|| "attachment".into())),
+                name: s(crate::attachments::safe_name(a.filename.as_deref())),
                 size: s(a.size.map(size).unwrap_or_default()),
                 key: s(a.id.to_string()),
             })
@@ -709,6 +744,149 @@ impl Mail {
         let mut state = self.state.borrow_mut();
         state.shown = Some(msg);
         state.calendar = invitation.and_then(|(_, ics)| ics);
+        state.files.clear();
+        state.shown_turn += 1;
+        drop(state);
+        self.attach_note("", false, AttachNext::Nothing);
+    }
+
+    /// The line above the attachments, and its button.
+    fn attach_note(&self, text: &str, warn: bool, next: AttachNext) {
+        let action = match next {
+            AttachNext::Nothing => "",
+            AttachNext::Save(_) => "Save",
+            AttachNext::Retry(_) => "Try again",
+        };
+        self.window.set_attach_note(s(text));
+        self.window.set_attach_warn(warn);
+        self.window.set_attach_action(s(action));
+        self.state.borrow_mut().attach_next = next;
+    }
+
+    fn attachment(&self, id: i64) -> Option<AttachmentMeta> {
+        self.state.borrow().shown.as_ref()?.attachments.iter().find(|a| a.id == id).cloned()
+    }
+
+    /// A click on an attachment: fetched if needed, then handed to the app that opens its type. Programs and
+    /// packages are never handed on, only offered for saving.
+    fn open_attachment(self: &Rc<Self>, key: &str) {
+        let Some(meta) = key.parse().ok().and_then(|id| self.attachment(id)) else { return };
+        let name = crate::attachments::safe_name(meta.filename.as_deref());
+        let cached = self.state.borrow().files.get(&meta.id).cloned();
+        if let Some(path) = cached {
+            self.open_now(&meta, &path, true);
+            return;
+        }
+        self.attach_note(&format!("Getting {name}..."), false, AttachNext::Nothing);
+        let turn = self.state.borrow().shown_turn;
+        let id = meta.id;
+        let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<String>| {
+            if m.state.borrow().shown_turn != turn {
+                return;
+            }
+            match r {
+                Ok(path) => {
+                    m.state.borrow_mut().files.insert(id, path.clone());
+                    // The hand-off counts only right after a click; a slow fetch asks for a second one.
+                    m.open_now(&meta, &path, false);
+                }
+                Err(e) => m.attach_note(&format!("{name} could not be fetched ({e})"), true, AttachNext::Nothing),
+            }
+        });
+        self.bridge.run(move |core| async move { Ok(core.get_attachment(id).await?) }, done);
+    }
+
+    fn open_now(self: &Rc<Self>, meta: &AttachmentMeta, path: &str, clicked: bool) {
+        use crate::attachments::*;
+        let name = safe_name(meta.filename.as_deref());
+        let head = head_of(std::path::Path::new(path));
+        if is_program(&name, meta.mime_type.as_deref(), &head) {
+            self.attach_note(
+                &format!("{name} is a program or a package. Mail does not open those; you can save it to Downloads."),
+                true,
+                AttachNext::Save(vec![meta.id]),
+            );
+            return;
+        }
+        let mime = meta.mime_type.as_deref().map(base_type).filter(|m| plain_type(m)).unwrap_or_else(|| "application/octet-stream".into());
+        match hand_file(path, &mime) {
+            Ok(()) => self.attach_note("", false, AttachNext::Nothing),
+            Err(Handed::NotNow) if !clicked => self.attach_note(&format!("{name} is ready. Click it again to open it."), false, AttachNext::Nothing),
+            Err(Handed::NoApp) => self.attach_note(
+                &format!("No app here opens {name}. You can save it to Downloads."),
+                false,
+                AttachNext::Save(vec![meta.id]),
+            ),
+            Err(Handed::Other(why)) => self.attach_note(&format!("{name} could not be opened: {why}"), true, AttachNext::Save(vec![meta.id])),
+            Err(Handed::NotNow) => self.attach_note(&format!("{name} could not be opened just now. Click it again."), false, AttachNext::Nothing),
+        }
+    }
+
+    /// Save or Save all: every attachment of the message shown.
+    fn save_all(self: &Rc<Self>) {
+        let ids: Vec<i64> = match self.state.borrow().shown.as_ref() {
+            Some(msg) => msg.attachments.iter().filter(|a| !a.in_body).map(|a| a.id).collect(),
+            None => return,
+        };
+        self.save(ids);
+    }
+
+    /// The button beside the note.
+    fn attach_act(self: &Rc<Self>) {
+        let next = self.state.borrow().attach_next.clone();
+        match next {
+            AttachNext::Nothing => {}
+            AttachNext::Save(ids) | AttachNext::Retry(ids) => self.save(ids),
+        }
+    }
+
+    /// Saves the attachments `ids` of the message shown to Downloads, after the user's click: Downloads is asked
+    /// for (the sandbox asks the user once), each file is fetched and copied under a free, cleaned name.
+    fn save(self: &Rc<Self>, ids: Vec<i64>) {
+        let files: Vec<(i64, String)> = ids
+            .iter()
+            .filter_map(|&id| self.attachment(id).map(|a| (id, crate::attachments::safe_name(a.filename.as_deref()))))
+            .collect();
+        if files.is_empty() {
+            return;
+        }
+        self.attach_note(if files.len() == 1 { "Saving..." } else { "Saving the files..." }, false, AttachNext::Nothing);
+        let turn = self.state.borrow().shown_turn;
+        let done = self.later(move |m: &Rc<Mail>, r: Saved| {
+            if m.state.borrow().shown_turn != turn {
+                return;
+            }
+            let (text, warn, next) = r.say(ids);
+            m.attach_note(&text, warn, next);
+        });
+        self.bridge.run(
+            move |core| async move {
+                if !downloads_allowed() {
+                    return Saved::Denied;
+                }
+                let Some(dir) = crate::attachments::downloads() else { return Saved::Denied };
+                let mut saved = Vec::new();
+                let mut failed = Vec::new();
+                for (id, name) in files {
+                    let path = match core.get_attachment(id).await {
+                        Ok(p) => p,
+                        Err(e) => {
+                            failed.push((id, name, e.to_string()));
+                            continue;
+                        }
+                    };
+                    let (dir, path, want) = (dir.clone(), path.clone(), name.clone());
+                    let r = tokio::task::spawn_blocking(move || crate::attachments::save_into(&dir, std::path::Path::new(&path), &want)).await;
+                    match r {
+                        Ok(Ok(as_name)) => saved.push((name, as_name)),
+                        Ok(Err(e)) => failed.push((id, name, io_why(&e))),
+                        Err(e) => failed.push((id, name, e.to_string())),
+                    }
+                }
+                Saved::Done { saved, failed }
+            },
+            done,
+        );
     }
 
     /// Add to Calendar: hands the message's calendar file to the Calendar app, which asks the user before adding.
@@ -1033,6 +1211,105 @@ pub fn card_view(card: &InvitationCard) -> Invitation {
         // The core gives the iCalendar PARTSTAT ("ACCEPTED", "TENTATIVE", "DECLINED"); the card compares lower case.
         answered: s(card.my_answer.as_deref().unwrap_or_default().to_ascii_lowercase()),
     }
+}
+
+/// How a save to Downloads went.
+enum Saved {
+    Denied,
+    /// (name, name saved as) and (id, name, why not).
+    Done { saved: Vec<(String, String)>, failed: Vec<(i64, String, String)> },
+}
+
+impl Saved {
+    /// The note, whether it warns, and its button (Try again for what failed).
+    fn say(self, ids: Vec<i64>) -> (String, bool, AttachNext) {
+        match self {
+            Saved::Denied => (
+                "Mail may not use Downloads. Allow it in System Settings > Privacy, then try again.".into(),
+                true,
+                AttachNext::Retry(ids),
+            ),
+            Saved::Done { saved, failed } => {
+                let told = |(name, as_name): &(String, String)| {
+                    if name == as_name { as_name.clone() } else { format!("{name} as {as_name}") }
+                };
+                let ok = match saved.len() {
+                    0 => String::new(),
+                    1 => format!("Saved {} in Downloads.", told(&saved[0])),
+                    n if saved.iter().all(|(a, b)| a == b) => format!("Saved {n} files in Downloads."),
+                    n => format!("Saved {n} files in Downloads ({}).", saved.iter().filter(|(a, b)| a != b).map(told).collect::<Vec<_>>().join(", ")),
+                };
+                match failed.first() {
+                    None => (ok, false, AttachNext::Nothing),
+                    Some((_, name, why)) => {
+                        let bad = if failed.len() == 1 {
+                            format!("{name} was not saved: {why}.")
+                        } else {
+                            format!("{} files were not saved ({name}: {why}).", failed.len())
+                        };
+                        // Only what failed is tried again; the others are not saved twice.
+                        let again = failed.iter().map(|(id, _, _)| *id).collect();
+                        (format!("{ok} {bad}").trim().to_string(), true, AttachNext::Retry(again))
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn io_why(e: &std::io::Error) -> String {
+    match e.kind() {
+        std::io::ErrorKind::StorageFull => "the disk is full".into(),
+        std::io::ErrorKind::PermissionDenied => "Mail may not write there".into(),
+        std::io::ErrorKind::QuotaExceeded => "no room left".into(),
+        _ => e.to_string(),
+    }
+}
+
+/// A content type fit to name in a hand-off: "type/subtype" of plain characters, short.
+fn plain_type(mime: &str) -> bool {
+    let mut parts = mime.split('/');
+    let good = |p: Option<&str>| {
+        p.is_some_and(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_alphanumeric() || b"!#$&^_.+-".contains(&b)))
+    };
+    mime.len() <= 100 && good(parts.next()) && good(parts.next()) && parts.next().is_none()
+}
+
+#[cfg_attr(not(feature = "meoos"), allow(dead_code))]
+enum Handed {
+    /// No app opens this type.
+    NoApp,
+    /// The hand-off came too long after the click.
+    NotNow,
+    Other(String),
+}
+
+/// Hands the file at `path` (read only) to the app that opens `mime`.
+#[cfg(feature = "meoos")]
+fn hand_file(path: &str, mime: &str) -> Result<(), Handed> {
+    use crate::platform::meoos::{Verb, handoff_send_file};
+    let file = std::fs::File::open(path).map_err(|e| Handed::Other(e.to_string()))?;
+    match handoff_send_file(Verb::Open, mime, &file) {
+        Ok(()) => Ok(()),
+        Err(e) if e == -libc::ENOENT => Err(Handed::NoApp),
+        Err(e) if e == -libc::EPERM => Err(Handed::NotNow),
+        Err(e) if e == -libc::ENOSYS => Err(Handed::Other("this MeoOS cannot hand files to other apps yet".into())),
+        Err(e) if e == -libc::EBUSY => Err(Handed::Other("the app is busy; try again".into())),
+        Err(e) => Err(Handed::Other(format!("error {}", -e))),
+    }
+}
+
+#[cfg(not(feature = "meoos"))]
+fn hand_file(_path: &str, _mime: &str) -> Result<(), Handed> {
+    Err(Handed::NoApp)
+}
+
+/// Whether Mail may write in Downloads (asked once by the sandbox, then remembered).
+fn downloads_allowed() -> bool {
+    #[cfg(feature = "meoos")]
+    return crate::platform::meoos::ask_permission(12);
+    #[cfg(not(feature = "meoos"))]
+    true
 }
 
 /// Hands an iCalendar file to Calendar (MeoOS hand-off, verb ADD) and says how it went, for the status bar.

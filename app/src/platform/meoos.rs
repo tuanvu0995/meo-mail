@@ -181,15 +181,26 @@ pub fn handoff_available() -> bool {
 /// add the event). Err holds the negative errno: -ENOENT when no app takes it, -EPERM when not right after a
 /// click, -E2BIG over 1 MiB.
 pub fn handoff_send(verb: Verb, mime: &str, data: &[u8]) -> Result<(), i32> {
+    handoff(verb, mime, data, -1)
+}
+
+/// Hands an open file (read only) of type `mime` to the app that takes it; the receiver gets its own read-only
+/// descriptor, never a path. Errors as for [`handoff_send`].
+pub fn handoff_send_file(verb: Verb, mime: &str, file: &std::fs::File) -> Result<(), i32> {
+    use std::os::fd::AsRawFd;
+    handoff(verb, mime, &[], file.as_raw_fd())
+}
+
+fn handoff(verb: Verb, mime: &str, data: &[u8], fd: i32) -> Result<(), i32> {
     let mime = c_text(mime);
     let h = Handoff {
         size: size_of::<Handoff>() as u32,
         verb: verb as u32,
         mime: mime.as_ptr(),
         target: std::ptr::null(),
-        data: data.as_ptr(),
-        bytes: data.len().min(u32::MAX as usize) as u32,
-        fd: -1,
+        data: if fd >= 0 { std::ptr::null() } else { data.as_ptr() },
+        bytes: if fd >= 0 { 0 } else { data.len().min(u32::MAX as usize) as u32 },
+        fd,
     };
     // SAFETY: The description and what it points to live until the call returns; the kernel copies the data.
     match unsafe { call(HANDOFF_SEND, [&h as *const Handoff as c_long, 0, 0, 0, 0, 0]) } {

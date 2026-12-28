@@ -2,6 +2,7 @@
 
 mod about;
 mod accounts;
+mod attachments;
 mod compose;
 mod contacts;
 mod core_bridge;
