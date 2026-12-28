@@ -475,6 +475,20 @@ impl PlannedAttachment {
             Some(&self.mime_type),
         )
     }
+
+    /// About how large the file is once decoded, the size to show and to
+    /// store with the attachment. `size` stays the encoded octet count that
+    /// BODYSTRUCTURE reports, which fetching needs. Base64 takes four
+    /// characters for every three bytes, and mail breaks it into lines of 76
+    /// characters, each ending in CRLF. It stays an estimate: line length
+    /// and padding vary.
+    pub fn decoded_size(&self) -> u32 {
+        if self.transfer_encoding.eq_ignore_ascii_case("base64") {
+            (u64::from(self.size) * 76 / 78 * 3 / 4) as u32
+        } else {
+            self.size
+        }
+    }
 }
 
 mod parameters {
@@ -8372,5 +8386,43 @@ mod tests {
         let (rewritten, images) = extract_data_uri_images(html, "example.com");
         assert!(images.is_empty());
         assert_eq!(rewritten, html);
+    }
+}
+
+#[cfg(test)]
+mod decoded_size_tests {
+    use super::PlannedAttachment;
+    use base64::Engine as _;
+
+    fn part(size: u32, transfer_encoding: &str) -> PlannedAttachment {
+        PlannedAttachment {
+            section: "2".into(),
+            filename: Some("lake.png".into()),
+            mime_type: "image/png".into(),
+            size,
+            content_id: None,
+            is_inline: false,
+            transfer_encoding: transfer_encoding.into(),
+            message: None,
+            whole_body: false,
+        }
+    }
+
+    #[test]
+    fn base64_in_lines_of_76_with_crlf_is_counted_decoded() {
+        let file = vec![7u8; 26_300];
+        let text = base64::engine::general_purpose::STANDARD.encode(&file);
+        let lines: Vec<&str> = text.as_bytes().chunks(76).map(|c| std::str::from_utf8(c).unwrap()).collect();
+        let encoded = lines.join("\r\n") + "\r\n";
+        let estimate = part(encoded.len() as u32, "BASE64").decoded_size();
+        // An estimate: within a few bytes of the file, far from the encoded size.
+        assert!(estimate.abs_diff(file.len() as u32) < 8, "{estimate} for {}", file.len());
+    }
+
+    #[test]
+    fn other_encodings_keep_their_size() {
+        assert_eq!(part(1234, "7bit").decoded_size(), 1234);
+        assert_eq!(part(1234, "quoted-printable").decoded_size(), 1234);
+        assert_eq!(part(0, "base64").decoded_size(), 0);
     }
 }

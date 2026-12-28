@@ -50,3 +50,12 @@ dialog must store a new password and wake the account. The patch adds `Core::rem
 of; and `Core::set_account_password()`: stores the password, lets the credential store ask again, makes the sends
 that waited after the refusal due now (`db::repo::actions::retry_after_new_password`) and syncs the account. It
 changes nothing else.
+
+## 0005-attachment-decoded-size.patch
+
+The core stored an IMAP attachment's size as the encoded octet count from BODYSTRUCTURE, so a Base64 file showed
+about a third larger in the reader than in Compose (35.2K against 25.7K). The patch adds
+`PlannedAttachment::decoded_size()`, an estimate of the decoded size (Base64 in lines of 76 characters with CRLF:
+octets × 76 / 78 × 3 / 4; other encodings as they are), and stores that in `attachments.size`. `PlannedAttachment.size`
+stays the encoded count, which `MimePlan::encoded_size` and fetching use. The text sections and the calendar check are
+unchanged. Mail already synced keeps the old number until its message is planned again.
