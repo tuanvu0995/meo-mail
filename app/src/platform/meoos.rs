@@ -39,6 +39,7 @@ const CTL_RESIZABLE: c_long = 1;
 const CTL_RESIZE: c_long = 4;
 const CTL_MIN_SIZE: c_long = 10;
 const CTL_PRESENT_RECT: c_long = 11;
+const CTL_RAISE: c_long = 9;
 
 // Events (enum win_event_kind).
 const EV_CHAR: u8 = 1;
@@ -879,6 +880,14 @@ pub fn fit_to_layout(window: &slint::Window) {
     if let Some(w) = adapter_of(window) {
         w.fits.set(true);
     }
+}
+
+/// Brings one of Mail's open windows to the front, restored and focused (a menu item that opens it again).
+pub fn raise(window: &slint::Window) {
+    let Some(w) = adapter_of(window) else { return };
+    let Some(id) = w.id() else { return };
+    // SAFETY: Numbers only; the kernel refuses it (-EPERM) when Mail does not have the focus.
+    unsafe { call(WIN_CTL, [id, CTL_RAISE, 0, 0, 0, 0]) };
 }
 
 /// Turns full screen on or off for `window` (View > Full screen).

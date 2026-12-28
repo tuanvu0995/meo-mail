@@ -32,12 +32,14 @@ export component Button inherits Rectangle {
     in property <bool> danger;
     in property <bool> enabled: true;
     in property <length> pad: 10px;
+    // The keyboard focus ring (shown only after Tab).
+    in property <bool> ring;
     callback clicked;
     horizontal-stretch: 0;
     height: 20px;
     border-radius: 4px;
-    border-width: 1px;
-    border-color: touch.pressed ? (primary ? Theme.accent-pressed : Theme.text) : primary ? Theme.accent : Theme.line;
+    border-width: ring ? 2px : 1px;
+    border-color: ring ? Theme.accent : touch.pressed ? (primary ? Theme.accent-pressed : Theme.text) : primary ? Theme.accent : Theme.line;
     background: primary ? (touch.has-hover ? Theme.accent-hover : Theme.accent)
         : touch.has-hover ? Theme.hover : Theme.surface;
     opacity: enabled ? 1 : 0.5;
@@ -98,13 +100,15 @@ export component Field inherits Rectangle {
     in property <string> placeholder;
     in property <bool> password;
     in property <bool> error;
+    in property <bool> read-only;
     callback accepted(string);
     callback edited(string);
     height: 20px;
     border-radius: 4px;
     border-width: 1px;
-    border-color: error ? Theme.red : input.has-focus ? Theme.accent : Theme.line;
-    background: Theme.bg;
+    // Read only: the surface fill and no focus ring, so it does not look like a place to type.
+    border-color: error ? Theme.red : input.has-focus && !read-only ? Theme.accent : Theme.line;
+    background: read-only ? Theme.surface : Theme.bg;
     clip: true;
     forward-focus: input;
     Text {
@@ -122,6 +126,7 @@ export component Field inherits Rectangle {
         x: 9px;
         width: parent.width - 18px;
         text <=> root.text;
+        read-only: root.read-only;
         font-family: Theme.family;
         font-size: Theme.small; letter-spacing: Theme.small-spacing;
         // A password is typed into the same input, unseen, and shown as the design's small dots: one per
@@ -164,6 +169,8 @@ export component Field inherits Rectangle {
 export component Segments inherits Rectangle {
     in property <[string]> items;
     in-out property <int> current;
+    // Off: shows a value that cannot be changed here.
+    in property <bool> enabled: true;
     callback picked(int);
     height: 20px;
     border-radius: 4px;
@@ -173,7 +180,7 @@ export component Segments inherits Rectangle {
     clip: true;
     HorizontalLayout {
         for item[i] in root.items: Rectangle {
-            background: i == root.current ? Theme.accent : t.has-hover ? Theme.hover : transparent;
+            background: i == root.current ? (root.enabled ? Theme.accent : Theme.line) : t.has-hover ? Theme.hover : transparent;
             HorizontalLayout {
                 padding-left: 10px;
                 padding-right: 10px;
@@ -182,11 +189,11 @@ export component Segments inherits Rectangle {
                     font-family: Theme.family;
                     font-size: Theme.small; letter-spacing: Theme.small-spacing;
                     vertical-alignment: center;
-                    color: i == root.current ? Theme.on-accent : Theme.text;
+                    color: i == root.current && root.enabled ? Theme.on-accent : root.enabled ? Theme.text : Theme.dim;
                 }
             }
             if i > 0: Rectangle { x: 0; width: 1px; background: Theme.line; }
-            t := TouchArea { clicked => { root.current = i; root.picked(i); } }
+            t := TouchArea { enabled: root.enabled; clicked => { root.current = i; root.picked(i); } }
         }
     }
 }

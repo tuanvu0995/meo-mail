@@ -3,7 +3,7 @@ import "../fonts/JetBrainsMono-Regular.ttf";
 import "../fonts/JetBrainsMono-Bold.ttf";
 import { Theme } from "theme.slint";
 import { Label, Small, Button } from "widgets.slint";
-import { MainView, SideRow, MessageRow, Attachment, Invitation, Reader, AccountsWindow, AccountRow, AddAccount, ComposeView, Recipient, Suggestion } from "main.slint";
+import { MainView, SideRow, MessageRow, Attachment, Invitation, Reader, AccountsWindow, AccountRow, AddAccount, RemoveAccount, ComposeView, Recipient, Suggestion } from "main.slint";
 export { Theme, SideRow, MessageRow, Attachment, Invitation, Reader, AccountRow, Recipient, Suggestion }
 
 export component MailWindow inherits Window {
@@ -47,6 +47,7 @@ export component MailWindow inherits Window {
     callback add-to-calendar <=> view.add-to-calendar;
     callback list-end <=> view.list-end;
     callback add-account <=> view.add-account;
+    callback accounts;
     view := MainView { }
 }
 
@@ -103,11 +104,13 @@ export component AccountsWin inherits Window {
     callback server-settings <=> view.server-settings;
     callback remove-account <=> view.remove-account;
     callback changed <=> view.changed;
+    in property <bool> show-notifications <=> view.show-notifications;
     view := AccountsWindow { }
 }
 
 export component AddAccountWin inherits Window {
-    title: "Add account";
+    in property <string> title-text: "Add account";
+    title: title-text;
     preferred-width: 358px;
     default-font-family: Theme.family;
     background: Theme.bg;
@@ -121,6 +124,9 @@ export component AddAccountWin inherits Window {
     in-out property <string> smtp-host <=> view.smtp-host;
     in-out property <string> smtp-port <=> view.smtp-port;
     in-out property <string> user <=> view.user;
+    in property <bool> view-only <=> view.view-only;
+    in property <bool> email-fixed <=> view.email-fixed;
+    in property <string> action <=> view.action;
     callback add <=> view.add;
     callback cancel <=> view.cancel;
     view := AddAccount { }
@@ -176,4 +182,17 @@ export component ShortcutsWin inherits Window {
             Button { text: "Close"; primary: true; clicked => { root.dismiss(); } }
         }
     }
+}
+
+export component RemoveAccountWin inherits Window {
+    title: "Remove account";
+    preferred-width: 320px;
+    default-font-family: Theme.family;
+    background: Theme.bg;
+    in property <string> question <=> view.question;
+    in property <string> detail <=> view.detail;
+    in property <bool> busy <=> view.busy;
+    callback remove <=> view.remove;
+    callback cancel <=> view.cancel;
+    view := RemoveAccount { }
 }

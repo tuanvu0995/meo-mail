@@ -27,6 +27,9 @@ export component AccountsWindow inherits Rectangle {
     callback server-settings(string);
     callback remove-account(string);
     callback changed(string, string, string);   // account key, setting, value
+    // Remote images: Mail shows none until it has an HTML view. Notifications: until Mail posts them.
+    in property <bool> show-remote-images: false;
+    in property <bool> show-notifications: false;
 
     background: Theme.bg;
     HorizontalLayout {
@@ -57,6 +60,8 @@ export component AccountsWindow inherits Rectangle {
                 }
             }
         }
+        // Until the accounts are read: something that stretches, so the window opens at its full size.
+        if root.accounts.length == 0: Rectangle { horizontal-stretch: 1; }
         if root.accounts.length > 0: VerticalLayout {
             horizontal-stretch: 1;
             padding: 8px;
@@ -75,11 +80,11 @@ export component AccountsWindow inherits Rectangle {
                 label: "Check for mail";
                 Segments { y: 2px; items: ["Push", "5 min", "Manual"]; current: a.check; picked(i) => { root.changed(a.key, "check", i); } }
             }
-            SettingRow {
+            if root.show-remote-images: SettingRow {
                 label: "Remote images";
                 Segments { y: 2px; items: ["Ask", "Always"]; current: a.remote-images; picked(i) => { root.changed(a.key, "remote-images", i); } }
             }
-            SettingRow {
+            if root.show-notifications: SettingRow {
                 label: "Notifications";
                 Segments { y: 2px; items: ["On", "Off"]; current: a.notifications; picked(i) => { root.changed(a.key, "notifications", i); } }
             }
@@ -114,6 +119,11 @@ export component AddAccount inherits Rectangle {
     in-out property <string> smtp-host;
     in-out property <string> smtp-port;
     in-out property <string> user;
+    // "Server settings" of an account: every field read only, no password, one Close button.
+    in property <bool> view-only;
+    // "Wrong password" of an account: the address is fixed and the button saves the new password.
+    in property <bool> email-fixed;
+    in property <string> action: "Add";
     callback add;
     callback cancel;
     background: Theme.bg;
@@ -121,15 +131,15 @@ export component AddAccount inherits Rectangle {
         padding: 8px;
         padding-top: 6px;
         alignment: start;
-        FormRow { label: "Email"; Field { y: 4px; width: 232px; text <=> root.email; placeholder: "name@example.com"; } }
-        FormRow { label: "Password"; Field { y: 4px; width: 232px; text <=> root.password; password: true; error: root.error != ""; accepted => { root.add(); } } }
+        FormRow { label: "Email"; Field { y: 4px; width: 232px; text <=> root.email; placeholder: "name@example.com"; read-only: root.view-only || root.email-fixed; } }
+        if !root.view-only: FormRow { label: "Password"; Field { y: 4px; width: 232px; text <=> root.password; password: true; error: root.error != ""; accepted => { root.add(); } } }
         if root.servers: VerticalLayout {
             HSep { }
-            FormRow { label: "IMAP server"; Field { y: 4px; width: 232px; text <=> root.imap-host; } }
-            FormRow { label: "Port"; Field { y: 4px; width: 232px; text <=> root.imap-port; } }
-            FormRow { label: "SMTP server"; Field { y: 4px; width: 232px; text <=> root.smtp-host; } }
-            FormRow { label: "Port"; Field { y: 4px; width: 232px; text <=> root.smtp-port; } }
-            FormRow { label: "User name"; Field { y: 4px; width: 232px; text <=> root.user; } }
+            FormRow { label: "IMAP server"; Field { y: 4px; width: 232px; text <=> root.imap-host; read-only: root.view-only; } }
+            FormRow { label: "Port"; Field { y: 4px; width: 232px; text <=> root.imap-port; read-only: root.view-only; } }
+            FormRow { label: "SMTP server"; Field { y: 4px; width: 232px; text <=> root.smtp-host; read-only: root.view-only; } }
+            FormRow { label: "Port"; Field { y: 4px; width: 232px; text <=> root.smtp-port; read-only: root.view-only; } }
+            FormRow { label: "User name"; Field { y: 4px; width: 232px; text <=> root.user; read-only: root.view-only; } }
         }
         if root.error != "": HorizontalLayout {
             height: 24px;
@@ -140,8 +150,49 @@ export component AddAccount inherits Rectangle {
             padding-top: 8px;
             spacing: 4px;
             alignment: end;
-            Button { pad: 10px; text: "Cancel"; clicked => { root.cancel(); } }
-            Button { pad: 10px; text: "Add"; primary: true; enabled: !root.busy; clicked => { root.add(); } }
+            Button { pad: 10px; text: root.view-only ? "Close" : "Cancel"; clicked => { root.cancel(); } }
+            if !root.view-only: Button { pad: 10px; text: root.action; primary: true; enabled: !root.busy; clicked => { root.add(); } }
         }
     }
+}
+
+// "Remove account?" (design-system.md Dialog): one bold question, one dim line of what follows, Cancel and a red
+// Remove. Escape cancels; Enter presses nothing, so the account goes only after a click on Remove.
+export component RemoveAccount inherits Rectangle {
+    in property <string> question;
+    in property <string> detail;
+    in property <bool> busy;
+    callback remove;
+    callback cancel;
+    background: Theme.bg;
+    // Keyboard: no button has the ring until Tab (Cancel first); Space presses the one with the ring.
+    // Enter never presses Remove.
+    property <int> ring: -1;
+    keys := FocusScope {
+        key-pressed(e) => {
+            if (e.text == Key.Escape) { root.cancel(); return accept; }
+            if (e.text == Key.Tab || e.text == Key.Backtab) { root.ring = root.ring == 0 ? 1 : 0; return accept; }
+            if (e.text == " ") {
+                if (root.ring == 0) { root.cancel(); }
+                if (root.ring == 1 && !root.busy) { root.remove(); }
+                return accept;
+            }
+            if (e.text == Key.Return) { return accept; }
+            reject
+        }
+        VerticalLayout {
+            padding: 8px;
+            spacing: 4px;
+            Label { text: root.question; font-weight: 700; wrap: word-wrap; overflow: clip; }
+            Small { text: root.detail; color: Theme.dim; wrap: word-wrap; overflow: clip; }
+            HorizontalLayout {
+                padding-top: 8px;
+                spacing: 4px;
+                alignment: end;
+                Button { pad: 10px; text: "Cancel"; ring: root.ring == 0; clicked => { root.cancel(); } }
+                Button { pad: 10px; text: "Remove"; danger: true; ring: root.ring == 1; enabled: !root.busy; clicked => { root.remove(); } }
+            }
+        }
+    }
+    init => { keys.focus(); }
 }

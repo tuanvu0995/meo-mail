@@ -465,6 +465,30 @@ pub fn unsent_sends(conn: &Connection) -> Result<Vec<crate::models::ScheduledSen
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// See [`crate::models::RemovalLosses`]: the account's sends that did not
+/// go out, and its drafts the server has no copy of (no UID, no Gmail or
+/// JMAP id) that are not one of those sends.
+pub fn removal_losses(conn: &Connection, account_id: i64) -> Result<crate::models::RemovalLosses> {
+    let unsent = conn.query_row(
+        "SELECT COUNT(*) FROM pending_actions
+         WHERE kind = 'send' AND account_id = ?1
+           AND state IN ('failed', 'pending', 'inflight')",
+        params![account_id],
+        |row| row.get(0),
+    )?;
+    let local_drafts = conn.query_row(
+        "SELECT COUNT(*) FROM messages m
+         WHERE m.account_id = ?1 AND m.is_draft = 1 AND m.uid IS NULL
+           AND m.gmail_draft_id IS NULL AND m.jmap_id IS NULL
+           AND NOT EXISTS (SELECT 1 FROM pending_actions pa
+                WHERE pa.message_id = m.id AND pa.kind = 'send'
+                  AND pa.state IN ('failed', 'pending', 'inflight'))",
+        params![account_id],
+        |row| row.get(0),
+    )?;
+    Ok(crate::models::RemovalLosses { unsent, local_drafts })
+}
+
 /// The conversations that hold a draft that waits to be sent (see
 /// [`WAITING_SEND`]).
 pub fn threads_with_waiting_sends(conn: &Connection) -> Result<std::collections::HashSet<i64>> {
@@ -1229,6 +1253,16 @@ pub fn try_cancel(conn: &Connection, id: i64) -> Result<bool> {
         params![id, now_ms()],
     )?;
     Ok(n > 0)
+}
+
+/// MeoOS Mail: the account's actions that wait after the server refused its password become due now, as a new
+/// password was saved. Returns how many.
+pub fn retry_after_new_password(conn: &Connection, account_id: i64, now: i64) -> Result<usize> {
+    Ok(conn.execute(
+        "UPDATE pending_actions SET not_before = ?2
+         WHERE account_id = ?1 AND state = 'pending' AND last_error IS NOT NULL AND not_before > ?2",
+        params![account_id, now],
+    )?)
 }
 
 pub fn bump_attempt(conn: &Connection, id: i64, retry_at: i64, error: &str) -> Result<()> {

@@ -41,3 +41,12 @@ again, also after a restart, so it needs to ask which sends did not go out. The 
 `Core::unsent_sends()` (and `db::repo::actions::unsent_sends`): the sends that failed, whose outcome is unknown, or
 that still wait (with the error of the last try, if any), each with its draft. The app also asks it when the core
 says an action waits again, to learn whether that action is a send. It changes nothing else.
+
+## 0004-account-removal-and-password.patch
+
+Mail's Accounts window must say before Remove account what is lost on this computer only, and the "Wrong password"
+dialog must store a new password and wake the account. The patch adds `Core::removal_losses()` (and
+`db::repo::actions::removal_losses`): the account's sends that did not go out and its drafts the server has no copy
+of; and `Core::set_account_password()`: stores the password, lets the credential store ask again, makes the sends
+that waited after the refusal due now (`db::repo::actions::retry_after_new_password`) and syncs the account. It
+changes nothing else.

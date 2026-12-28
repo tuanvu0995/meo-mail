@@ -42,6 +42,9 @@ struct State {
     waiting: Waiting,
     /// The attachments of the message shown that were fetched: their files in the core's cache, by id.
     files: std::collections::HashMap<i64, String>,
+    /// Accounts whose "Wrong password" dialog is open, and the dialogs.
+    asking_password: std::collections::HashSet<i64>,
+    password_windows: Vec<(i64, AddAccountWin)>,
     /// What the button beside the attachment note does.
     attach_next: AttachNext,
     /// Raised with each message shown, so a late fetch or save of an earlier one says nothing.
@@ -332,6 +335,7 @@ impl Mail {
             match act {
                 Act::NewMessage => w.invoke_compose(),
                 Act::AddAccount => w.invoke_add_account(),
+                Act::Accounts => w.invoke_accounts(),
                 Act::Reply => w.invoke_reply(),
                 Act::ReplyAll => w.invoke_reply_all(),
                 Act::Forward => w.invoke_forward(),
@@ -343,6 +347,12 @@ impl Mail {
                 other => {
                     crate::menus::common(w.window(), other);
                 }
+            }
+        });
+        let me = self.weak();
+        w.on_accounts(move || {
+            if let Some(m) = me.upgrade() {
+                m.open_accounts();
             }
         });
         let me = self.weak();
@@ -390,8 +400,12 @@ impl Mail {
 
     /// Loads the accounts and their folders, then the list.
     pub fn refresh(self: &Rc<Self>) {
-        let done = self.later(|m: &Rc<Mail>, r: anyhow::Result<(Vec<Account>, Vec<FolderInfo>, Vec<MailboxBadgeCounts>)>| match r {
-            Ok((accounts, folders, counts)) => {
+        let done = self.later(|m: &Rc<Mail>, r: anyhow::Result<(Vec<Account>, Vec<FolderInfo>, Vec<MailboxBadgeCounts>, std::collections::HashMap<i64, String>)>| match r {
+            Ok((accounts, folders, counts, signatures)) => {
+                compose::set_signatures(signatures);
+                for a in accounts.iter().filter(|a| a.sync_state == "needs_reauth") {
+                    m.ask_password(a.id);
+                }
                 let first = !accounts.is_empty() && !m.state.borrow().sends_checked;
                 m.show_folders(accounts, folders, counts);
                 // After a restart too: a letter that failed is opened again in Compose.
@@ -407,7 +421,9 @@ impl Mail {
                 let accounts = core.list_accounts().await?;
                 let folders = core.list_shown_folders(None).await?;
                 let counts = core.mailbox_badge_counts(MailGrouping::Messages).await.unwrap_or_default();
-                Ok((accounts, folders, counts))
+                let settings = core.get_settings().await?;
+                let signatures = accounts::signature_texts(&settings);
+                Ok((accounts, folders, counts, signatures))
             },
             done,
         );
@@ -990,11 +1006,21 @@ impl Mail {
             }
             // Said when an account goes, with its sends.
             CoreEvent::SendPermissionsChanged => self.forget_gone_sends(),
+            // The server refused the password: ask for the new one (once until it is saved or the dialog closed).
+            CoreEvent::AccountState { account_id, ref sync_state, .. } if sync_state == "needs_reauth" => {
+                self.ask_password(account_id);
+                if let CoreEvent::AccountState { sync_error: Some(e), .. } = event {
+                    self.window.set_status_right(s(e));
+                }
+            }
             CoreEvent::AccountState { sync_error: Some(e), .. } => self.window.set_status_right(s(e)),
             CoreEvent::AccountState { .. } => {}
             // "paused" and "retrying" carry the error: the core may not have written it yet when it says so.
             // Every kind of action says "paused" and "retrying"; check_sends keeps the sends.
             CoreEvent::ActionState { action_id, state, error } if matches!(state.as_str(), "paused" | "retrying") => {
+                if state == "paused" && error.as_deref().is_some_and(|e| accounts::short_error(e) == "Wrong password") {
+                    self.ask_password_for_send(action_id);
+                }
                 self.check_sends(Some(action_id), error);
             }
             CoreEvent::ActionState { action_id, state, .. } if matches!(state.as_str(), "failed" | "uncertain") => {
@@ -1116,11 +1142,93 @@ impl Mail {
         );
     }
 
+    /// File > Accounts.
+    fn open_accounts(self: &Rc<Self>) {
+        let me = self.weak();
+        let opened = accounts::open_window(&self.bridge, move || {
+            if let Some(m) = me.upgrade() {
+                m.refresh();
+                m.forget_gone_sends();
+            }
+        });
+        if let Err(e) = opened {
+            eprintln!("meo-mail: accounts: {e:#}");
+        }
+    }
+
+    /// The server refused the account's password: the "Wrong password" dialog, once at a time per account.
+    fn ask_password(self: &Rc<Self>, account_id: i64) {
+        if !self.state.borrow_mut().asking_password.insert(account_id) {
+            return;
+        }
+        let me = self.weak();
+        let shown = accounts::ask_password(&self.bridge, account_id, move || {
+            if let Some(m) = me.upgrade() {
+                m.password_asked(account_id);
+                m.window.set_status_right(s("Password saved"));
+                m.check_sends(None, None);
+            }
+        });
+        match shown {
+            Ok(win) => {
+                let me = self.weak();
+                win.window().on_close_requested(move || {
+                    if let Some(m) = me.upgrade() {
+                        m.password_asked(account_id);
+                    }
+                    slint::CloseRequestResponse::HideWindow
+                });
+                let me = self.weak();
+                let weak = win.as_weak();
+                win.on_cancel(move || {
+                    if let Some(w) = weak.upgrade() {
+                        let _ = w.hide();
+                    }
+                    if let Some(m) = me.upgrade() {
+                        m.password_asked(account_id);
+                    }
+                });
+                self.state.borrow_mut().password_windows.push((account_id, win));
+            }
+            Err(e) => eprintln!("meo-mail: password: {e:#}"),
+        }
+    }
+
+    /// The "Wrong password" dialog of the account closed: the next refusal asks again. Not from inside the
+    /// dialog's own callback stack: the window is dropped a moment later.
+    fn password_asked(self: &Rc<Self>, account_id: i64) {
+        let me = self.weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(0), move || {
+            if let Some(m) = me.upgrade() {
+                let mut st = m.state.borrow_mut();
+                st.asking_password.remove(&account_id);
+                st.password_windows.retain(|(id, _)| *id != account_id);
+            }
+        });
+    }
+
+    /// A send paused because SMTP refused the password: ask for it on the send's account.
+    fn ask_password_for_send(self: &Rc<Self>, action_id: i64) {
+        let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<Option<i64>>| {
+            if let Ok(Some(account)) = r {
+                m.ask_password(account);
+            }
+        });
+        self.bridge.run(
+            move |core| async move {
+                let found = core.unsent_sends().await?;
+                Ok(found.into_iter().find(|s| s.action_id == action_id).map(|s| s.account_id))
+            },
+            done,
+        );
+    }
+
     fn add_account(self: &Rc<Self>) {
         let me = self.weak();
         let opened = accounts::open(&self.bridge, move || {
             if let Some(m) = me.upgrade() {
                 m.refresh();
+                accounts::reload_window();
             }
         });
         if let Err(e) = opened {

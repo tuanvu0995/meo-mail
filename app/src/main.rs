@@ -37,7 +37,7 @@ use slint::ComponentHandle;
 use std::path::PathBuf;
 
 fn usage() -> ! {
-    eprintln!("usage: meo-mail [--shot <inbox|invite|long|inactive|narrow|wide|scroll|compose|caret|accounts|add|wrong|servers|empty> <light|dark> <out.png>]");
+    eprintln!("usage: meo-mail [--shot <inbox|invite|long|inactive|narrow|wide|scroll|compose|caret|accounts|add|wrong|servers|password|view|remove|remove-loss|empty> <light|dark> <out.png>]");
     std::process::exit(2);
 }
 
@@ -88,7 +88,14 @@ fn shot(board: &str, look: &str, out: PathBuf) -> anyhow::Result<()> {
             fixtures::fill_accounts(&win);
             (shot::render(&win, 638, 239), 638, 239)
         }
-        "add" | "wrong" | "servers" => {
+        "remove" | "remove-loss" => {
+            let win = ui::RemoveAccountWin::new()?;
+            theme::apply(&win, look);
+            win.set_question("Remove meo@example.com?".into());
+            win.set_detail(if board == "remove" { accounts::removal_detail(0, 0) } else { accounts::removal_detail(2, 1) }.into());
+            (shot::render(&win, 320, 102), 320, 102)
+        }
+        "add" | "wrong" | "servers" | "password" | "view" => {
             let win = ui::AddAccountWin::new()?;
             theme::apply(&win, look);
             win.set_email("meo@example.com".into());
@@ -98,14 +105,26 @@ fn shot(board: &str, look: &str, out: PathBuf) -> anyhow::Result<()> {
                     win.set_error("Wrong password".into());
                     119
                 }
-                "servers" => {
+                "password" => {
+                    win.set_title_text("Password".into());
+                    win.set_email_fixed(true);
+                    win.set_action("Save".into());
+                    win.set_error("Wrong password".into());
+                    119
+                }
+                "servers" | "view" => {
+                    win.set_view_only(board == "view");
+                    if board == "view" {
+                        win.set_title_text("Server settings".into());
+                        win.set_password("".into());
+                    }
                     win.set_servers(true);
                     win.set_imap_host("imap.example.com".into());
                     win.set_imap_port("993".into());
                     win.set_smtp_host("smtp.example.com".into());
                     win.set_smtp_port("465".into());
                     win.set_user("meo@example.com".into());
-                    247
+                    if board == "view" { 219 } else { 247 }
                 }
                 _ => 103,
             };

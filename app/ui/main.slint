@@ -2,10 +2,10 @@
 // (design board "inbox" and "invite"). Menus are the system's top bar; the Rust side gives them.
 import { Theme, Icon } from "theme.slint";
 import { Label, Small, Button, IconButton, VSep, HSep, Field, Tile, Avatar, ScrollBar, AttachmentChip, CalendarIcon, Attachment } from "widgets.slint";
-import { AccountsWindow, AccountRow, AddAccount } from "accounts.slint";
+import { AccountsWindow, AccountRow, AddAccount, RemoveAccount } from "accounts.slint";
 import { ComposeView, Recipient, Suggestion } from "compose.slint";
 export { Attachment }
-export { AccountsWindow, AccountRow, AddAccount, ComposeView, Recipient, Suggestion }
+export { AccountsWindow, AccountRow, AddAccount, RemoveAccount, ComposeView, Recipient, Suggestion }
 
 export struct SideRow {
     kind: int,        // 0 folder, 1 account heading, 2 separator

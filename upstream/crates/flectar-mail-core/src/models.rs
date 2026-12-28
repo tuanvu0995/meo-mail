@@ -3285,6 +3285,16 @@ pub struct QueueSendArgs {
     pub remind_at: Option<i64>,
 }
 
+/// What removing an account loses on this device beyond what its mail
+/// server keeps: letters still waiting to be sent, and drafts that were
+/// never stored on the server.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemovalLosses {
+    pub unsent: i64,
+    pub local_drafts: i64,
+}
+
 /// A draft waiting to be sent at a time the user chose.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

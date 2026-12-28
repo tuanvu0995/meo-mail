@@ -8,6 +8,7 @@ use crate::ui::Attachment;
 use flectar_mail_core::models::{Account, Address, DraftAttachmentIn, MessageDetail, QueueSendArgs, SaveDraftArgs};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,6 +129,34 @@ fn people(v: Vec<Address>) -> ModelRc<Recipient> {
     ModelRc::new(VecModel::from(v.iter().map(recipient).collect::<Vec<_>>()))
 }
 
+thread_local! {
+    /// Each account's plain-text signature (Accounts window), kept fresh by the main window.
+    static SIGNATURES: RefCell<HashMap<i64, String>> = RefCell::new(HashMap::new());
+}
+
+/// The signatures Compose inserts into new letters, replies and forwards, by account.
+pub fn set_signatures(signatures: HashMap<i64, String>) {
+    SIGNATURES.with(|s| *s.borrow_mut() = signatures);
+}
+
+/// One account's signature changed in the Accounts window (empty: none).
+pub fn set_signature(account: i64, text: String) {
+    SIGNATURES.with(|s| {
+        let mut s = s.borrow_mut();
+        if text.is_empty() {
+            s.remove(&account);
+        } else {
+            s.insert(account, text);
+        }
+    });
+}
+
+/// The body a new letter starts with for `account`: its signature under the standard "-- " line, or nothing.
+fn signed_body(account: Option<&Account>) -> String {
+    let sig = account.and_then(|a| SIGNATURES.with(|s| s.borrow().get(&a.id).cloned())).unwrap_or_default();
+    flectar_mail_core::signatures::insert("", &sig)
+}
+
 /// Opens a compose window. `from` is the message answered or forwarded, with its plain text.
 pub fn open(
     bridge: &Bridge,
@@ -162,6 +191,8 @@ pub fn open(
     }
     win.set_from_addresses(ModelRc::new(VecModel::from(mine.iter().map(s).collect::<Vec<_>>())));
     win.set_from_current(account as i32);
+    // The signature is in the text, so the user sees it and can change it before sending.
+    win.set_body(s(signed_body(accounts.get(account))));
     win.set_suggestions(ModelRc::new(VecModel::<Suggestion>::default()));
     win.set_status_left(s(""));
     let answers = from.as_ref().filter(|_| kind != Kind::New).map(|(m, _)| m.id);
@@ -468,7 +499,13 @@ fn connect(d: &Rc<Draft>) {
     w.on_pick_from(move || {
         let Some(d) = weak.upgrade() else { return };
         let n = d.accounts.len() as i32;
-        d.win.set_from_current((d.win.get_from_current() + 1) % n.max(1));
+        let before = d.win.get_from_current();
+        let after = (before + 1) % n.max(1);
+        d.win.set_from_current(after);
+        // A body that is still only the old account's signature gets the new one's.
+        if d.win.get_body().as_str() == signed_body(d.accounts.get(before as usize)) {
+            d.win.set_body(s(signed_body(d.accounts.get(after as usize))));
+        }
         changed(&d);
     });
     let weak = Rc::downgrade(d);

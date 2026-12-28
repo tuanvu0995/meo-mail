@@ -5500,6 +5500,34 @@ impl Core {
         Ok(removed)
     }
 
+    /// MeoOS Mail: store a new password for a password account whose server refused the old one (test it first
+    /// with [`Core::test_connection`]), then wake the account: its sync starts again and sends that waited after
+    /// the refusal are tried now. The same password goes to SMTP unless the account keeps its own for it.
+    pub async fn set_account_password(&self, account_id: i64, password: String) -> Result<()> {
+        if password.is_empty() {
+            return Err(CoreError::Auth("enter the password".into()));
+        }
+        if self
+            .db
+            .read(move |conn| repo::accounts::get(conn, account_id))
+            .await?
+            .is_none()
+        {
+            return Err(CoreError::NotFound(format!("account {account_id}")));
+        }
+        credentials::store_async(self.credentials.clone(), account_id, Slot::Password, password).await?;
+        self.credentials.ask_again();
+        let now = now_ms();
+        self.db
+            .write(move |conn| repo::actions::retry_after_new_password(conn, account_id, now))
+            .await?;
+        if let Some(handle) = self.handles.read().await.get(&account_id) {
+            handle.send(SyncCmd::RunActions);
+        }
+        let _ = self.sync_accounts(Some(&[account_id])).await;
+        Ok(())
+    }
+
     pub async fn remove_account(&self, account_id: i64) -> Result<()> {
         self.credentials.ask_again();
         let config = self
@@ -9166,6 +9194,14 @@ impl Core {
     pub async fn unsent_sends(&self) -> Result<Vec<ScheduledSend>> {
         self.db
             .read(|conn| repo::actions::unsent_sends(conn))
+            .await
+    }
+
+    /// What removing the account would lose on this device (see
+    /// [`RemovalLosses`]), for the app to say before it asks.
+    pub async fn removal_losses(&self, account_id: i64) -> Result<RemovalLosses> {
+        self.db
+            .read(move |conn| repo::actions::removal_losses(conn, account_id))
             .await
     }
 

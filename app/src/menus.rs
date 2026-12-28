@@ -9,6 +9,7 @@
 pub enum Act {
     NewMessage,
     AddAccount,
+    Accounts,
     /// Typed into the focused field: Undo, Cut, Copy and the like.
     Type(&'static str),
     FullScreen,
@@ -69,6 +70,7 @@ pub fn main_window(handoff: bool) -> Vec<Line> {
         Line::Menu("File"),
         item("New message", "Ctrl+N", Act::NewMessage),
         item("Add account", "", Act::AddAccount),
+        item("Accounts", "", Act::Accounts),
     ];
     lines.extend(edit());
     lines.extend(tail().into_iter().take(2));
