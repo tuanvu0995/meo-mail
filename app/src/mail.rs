@@ -1080,16 +1080,44 @@ impl Mail {
     }
 
     /// A draft opens in Compose, to write on and send.
+    /// A draft whose letter waits to be sent is the letter itself: its send is stopped first, so the letter is
+    /// not sent while it is changed, nor saved again as a new draft after it went out. One being sent right now
+    /// does not open.
     fn open_draft(self: &Rc<Self>, id: i64) {
-        let done = self.later(|m: &Rc<Mail>, r: anyhow::Result<SaveDraftArgs>| match r {
-            Ok(draft) => {
-                if let Err(e) = compose::open_draft(&m.bridge, m.accounts(), draft, None) {
+        let done = self.later(|m: &Rc<Mail>, r: anyhow::Result<Opened>| match r {
+            Ok(Opened::Draft(draft, note)) => {
+                if note.is_some() {
+                    m.forget_gone_sends();
+                }
+                if let Err(e) = compose::open_draft(&m.bridge, m.accounts(), draft, note) {
                     eprintln!("meo-mail: compose: {e:#}");
                 }
             }
+            Ok(Opened::Sending) => {
+                m.window.set_status_left(s("This letter is being sent now. It opens in Sent once it has gone out."))
+            }
             Err(e) => m.window.set_status_left(s(format!("The draft cannot be opened: {e}"))),
         });
-        self.bridge.run(move |core| async move { Ok(core.get_draft(id).await?) }, done);
+        self.bridge.run(
+            move |core| async move {
+                let waiting = core.unsent_sends().await?.into_iter().find(|s| s.draft_id == id);
+                let mut note = None;
+                if let Some(send) = waiting {
+                    match core.cancel_scheduled_send(id).await? {
+                        CancelledSend::Cancelled if send.state == "failed" => note = Some(NOT_SENT.to_string()),
+                        CancelledSend::Cancelled => note = Some(SEND_STOPPED.to_string()),
+                        // Taken by the sender already (or by another device): it may go out at any moment.
+                        CancelledSend::NotScheduled | CancelledSend::MayStillGoOut => {
+                            if send.state != "failed" {
+                                return Ok(Opened::Sending);
+                            }
+                        }
+                    }
+                }
+                Ok(Opened::Draft(core.get_draft(id).await?, note))
+            },
+            done,
+        );
     }
 
     /// Opens Compose: a new message, or an answer to or forward of the message shown.
@@ -1250,6 +1278,17 @@ thread_local! {
     /// The main window's Mail, found again by closures that come back from the core's threads.
     static MAIL: RefCell<std::rc::Weak<Mail>> = RefCell::new(std::rc::Weak::new());
 }
+
+/// What opening a draft found.
+enum Opened {
+    /// The draft, and why it is no longer on its way when its send was stopped.
+    Draft(SaveDraftArgs, Option<String>),
+    /// Its letter is being sent right now.
+    Sending,
+}
+
+const NOT_SENT: &str = "This letter was not sent. Send it again when ready.";
+const SEND_STOPPED: &str = "This letter was waiting to be sent. Sending is stopped while you change it; send it again when ready.";
 
 /// Compose discarded, saved or queued a draft: a send the core cancelled or replaced loses its line.
 pub fn sends_changed() {
