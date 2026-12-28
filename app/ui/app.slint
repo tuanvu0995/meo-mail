@@ -21,6 +21,11 @@ export component MailWindow inherits Window {
     in-out property <[MessageRow]> messages <=> view.messages;
     in-out property <int> message-current <=> view.message-current;
     in-out property <Reader> reader <=> view.reader;
+    in-out property <int> chip-rows <=> view.chip-rows;
+    in-out property <bool> save-shown <=> view.save-shown;
+    in-out property <length> save-x <=> view.save-x;
+    in-out property <length> save-y <=> view.save-y;
+    callback files-width <=> view.files-width;
     in-out property <string> attach-note <=> view.attach-note;
     in-out property <bool> attach-warn <=> view.attach-warn;
     in-out property <string> attach-action <=> view.attach-action;

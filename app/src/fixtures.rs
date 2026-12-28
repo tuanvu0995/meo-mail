@@ -2,7 +2,7 @@
 //! user: Mail shows only what the core holds.
 
 use crate::ui::*;
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 fn s(t: &str) -> SharedString {
     t.into()
@@ -62,7 +62,7 @@ pub fn messages() -> ModelRc<MessageRow> {
 }
 
 fn attachment(name: &str, size: &str) -> Attachment {
-    Attachment { name: s(name), size: s(size), key: s(name) }
+    Attachment { name: s(name), size: s(size), key: s(name), ..Default::default() }
 }
 
 pub fn photos() -> Reader {
@@ -133,11 +133,56 @@ pub fn fill_main(w: &MailWindow, board: &str) {
             to: s("meo@example.com, Minh Le <minh@example.net>, Mina Tran <mina@example.org>, Hoa Nguyen <hoa@example.com>, City Library <books@library.example>"),
             ..photos()
         });
+    } else if board == "files" || board == "files-fail" {
+        // Five files, one with a long name; the program note, or a failed save (design 28/12 01:19).
+        w.set_message_current(1);
+        w.set_reader(Reader {
+            attachments: model(vec![
+                attachment("notes.txt", "16B"),
+                attachment("notes.txt", "16B"),
+                attachment("A very long name for the travel plan of the whole team in the spring.pdf", "1.4K"),
+                attachment("photogpj.sh", "24B"),
+                attachment("tool.c3pkg", "24B"),
+            ]),
+            ..photos()
+        });
+        if board == "files" {
+            w.set_attach_note(s("Mail does not open programs."));
+            w.set_attach_action(s("Save"));
+        } else {
+            w.set_attach_note(s("Not saved: the disk is full."));
+            w.set_attach_warn(true);
+            w.set_attach_action(s("Try again"));
+        }
     } else {
         w.set_message_current(1);
         w.set_reader(photos());
     }
-    w.set_status_left(s("5 unread"));
+    // As Mail does: the chips are placed for the width they get.
+    let weak = w.as_weak();
+    let full: Vec<Attachment> = w.get_reader().attachments.iter().collect();
+    w.on_files_width(move |width| {
+        let Some(w) = weak.upgrade() else { return };
+        if width <= 0.0 {
+            return;
+        }
+        let mut r = w.get_reader();
+        let mut files = full.clone();
+        let named: Vec<(String, String)> = files.iter().map(|f| (f.name.to_string(), f.size.to_string())).collect();
+        let lay = crate::attachments::lay_chips(&named, width as i32);
+        for (f, (x, y, cw, shown)) in files.iter_mut().zip(lay.chips) {
+            (f.x, f.y, f.w, f.name) = (x as f32, y as f32, cw as f32, s(&shown));
+        }
+        w.set_chip_rows(lay.rows);
+        w.set_save_shown(lay.save.is_some());
+        if let Some((x, y)) = lay.save {
+            w.set_save_x(x as f32);
+            w.set_save_y(y as f32);
+        }
+        r.attachments = model(files);
+        w.set_reader(r);
+    });
+    w.set_status_left(s(if board == "files" { "Saved as tool (2).c3pkg" } else { "5 unread" }));
     w.set_status_right(s("Synced 09:14"));
 }
 
@@ -153,7 +198,7 @@ pub fn fill_compose(w: &ComposeWindow) {
         Suggestion { name: s("Mina Tran"), address: s("mina@example.org") },
     ]));
     w.set_suggestion_current(0);
-    w.set_attachments(model(vec![crate::ui::Attachment { name: s("route.pdf"), size: s("240K"), key: s("1") }]));
+    w.set_attachments(model(vec![crate::ui::Attachment { name: s("route.pdf"), size: s("240K"), key: s("1"), ..Default::default() }]));
     w.set_status_left(s("Draft saved 09:21"));
 }
 

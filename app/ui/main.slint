@@ -161,6 +161,11 @@ component InvitationCard inherits Rectangle {
 
 component ReaderView inherits Rectangle {
     in property <Reader> reader;
+    in property <int> chip-rows;
+    in property <bool> save-shown;
+    in property <length> save-x;
+    in property <length> save-y;
+    callback files-width(length);
     in property <string> attach-note;
     in property <bool> attach-warn;
     in property <string> attach-action;
@@ -237,12 +242,15 @@ component ReaderView inherits Rectangle {
         if reader.attachments.length > 0: Rectangle {
             Rectangle { y: 0; height: 1px; background: Theme.line; }
             VerticalLayout {
-                // What became of the attachment clicked last, or of a save, with what can be done next (not in
-                // the design: one line above the files, in the bar's own colours).
+                padding-top: 8px;
+                padding-bottom: 8px;
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 8px;
+                // Only when an answer is needed (design 28/12 01:19): 20 px, the text cut with "…", the button
+                // right; the error colour only for failures.
                 if root.attach-note != "": HorizontalLayout {
-                    padding-top: 6px;
-                    padding-left: 8px;
-                    padding-right: 8px;
+                    height: 20px;
                     spacing: 8px;
                     Text {
                         horizontal-stretch: 1;
@@ -255,41 +263,32 @@ component ReaderView inherits Rectangle {
                     }
                     if root.attach-action != "": Rectangle {
                         width: act.preferred-width;
-                        height: 20px;
                         act := Button { height: 20px; pad: 10px; text: root.attach-action; clicked => { root.attach-act(); } }
                     }
                 }
-                HorizontalLayout {
-                    padding-top: 6px;
-                    padding-bottom: 6px;
-                    padding-left: 8px;
-                    padding-right: 8px;
-                    spacing: 6px;
-                    // More files than fit scroll sideways (wheel or drag), so each stays reachable and Save
-                    // stays in view.
-                    Flickable {
-                        height: 26px;
-                        horizontal-stretch: 1;
-                        min-width: 0px;
-                        content-width: max(self.width, chips.preferred-width);
-                        interactive: true;
-                        chips := HorizontalLayout {
-                            alignment: start;
-                            spacing: 6px;
-                            for a in reader.attachments: AttachmentChip {
-                                name: a.name;
-                                size: a.size;
-                                clicked => { root.open-attachment(a.key); }
-                            }
-                        }
+                // The chips wrap (the Rust side places them for this width); from the fourth row they scroll.
+                files := Flickable {
+                    height: min(root.chip-rows, 3) * 30px - 4px;
+                    viewport-height: root.chip-rows * 30px - 4px;
+                    viewport-width: self.width;
+                    changed width => { root.files-width(self.width); }
+                    init => { root.files-width(self.width); }
+                    for a in reader.attachments: AttachmentChip {
+                        x: a.x;
+                        y: a.y;
+                        width: a.w;
+                        name: a.name;
+                        size: a.size;
+                        clicked => { root.open-attachment(a.key); }
                     }
-                    Rectangle {
-                        width: save.preferred-width;
-                        save := Button {
-                            y: (parent.height - 20px) / 2; height: 20px; pad: 10px;
-                            text: reader.attachments.length > 1 ? "Save all" : "Save";
-                            clicked => { root.save-all(); }
-                        }
+                    if root.save-shown: Button {
+                        x: root.save-x;
+                        y: root.save-y;
+                        width: 86px;
+                        height: 20px;
+                        pad: 10px;
+                        text: "Save all";
+                        clicked => { root.save-all(); }
                     }
                 }
             }
@@ -318,6 +317,11 @@ export component MainView inherits Rectangle {
     callback search(string);
     callback open-side(int, string);
     callback open-message(int, string);
+    in property <int> chip-rows;
+    in property <bool> save-shown;
+    in property <length> save-x;
+    in property <length> save-y;
+    callback files-width(length);
     in property <string> attach-note;
     in property <bool> attach-warn;
     in property <string> attach-action;
@@ -421,6 +425,11 @@ export component MainView inherits Rectangle {
             ReaderView {
                 horizontal-stretch: 1;
                 reader: root.reader;
+                chip-rows: root.chip-rows;
+                save-shown: root.save-shown;
+                save-x: root.save-x;
+                save-y: root.save-y;
+                files-width(w) => { root.files-width(w); }
                 attach-note: root.attach-note;
                 attach-warn: root.attach-warn;
                 attach-action: root.attach-action;

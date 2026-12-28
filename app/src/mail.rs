@@ -49,9 +49,18 @@ struct State {
     password_declined: std::collections::HashSet<i64>,
     /// Accounts whose password the server refused, until it takes one again.
     wrong_passwords: std::collections::BTreeSet<i64>,
+    /// Accounts whose outgoing server refused the password for a waiting send. Kept apart: the incoming server
+    /// may still take it, and its news would clear the line.
+    smtp_refused: std::collections::BTreeSet<i64>,
     /// An account was shown before its first sync listed its folders: the next sync news reads them again.
     folders_missing: bool,
     password_windows: Vec<(i64, AddAccountWin)>,
+    /// Raised by each progress or flash line, so an older 5 s timer does not clear a newer one.
+    flash_turn: u64,
+    /// A progress or flash line is in the status bar: the unread count waits.
+    status_held: bool,
+    /// The width the attachment chips have, in pixels.
+    files_width: i32,
     /// What the button beside the attachment note does.
     attach_next: AttachNext,
     /// Raised with each message shown, so a late fetch or save of an earlier one says nothing.
@@ -381,6 +390,12 @@ impl Mail {
             }
         });
         let me = self.weak();
+        w.on_files_width(move |width| {
+            if let Some(m) = me.upgrade() {
+                m.files_width(width as i32);
+            }
+        });
+        let me = self.weak();
         w.on_save_all(move || {
             if let Some(m) = me.upgrade() {
                 m.save_all();
@@ -620,8 +635,11 @@ impl Mail {
     /// A send that waits to go again is said first, so its line never gives way to the unread count.
     fn idle_status(&self) {
         let st = self.state.borrow();
+        if st.status_held {
+            return;
+        }
         // A refused password says only that, for the first such account (design 28/12 01:57).
-        let wrong = st.wrong_passwords.iter().find_map(|id| st.accounts.iter().find(|a| a.id == *id));
+        let wrong = st.wrong_passwords.iter().chain(st.smtp_refused.iter()).find_map(|id| st.accounts.iter().find(|a| a.id == *id));
         let line = match (wrong, st.waiting.line()) {
             (Some(a), _) => format!("Wrong password for {}", a.email),
             (None, Some(line)) => line,
@@ -654,7 +672,13 @@ impl Mail {
 
     /// The send `action_id` went out or was refused for good: its line goes.
     fn send_ended(&self, action_id: i64) {
-        if self.state.borrow_mut().waiting.end(action_id) {
+        let mut st = self.state.borrow_mut();
+        if st.waiting.end(action_id) {
+            // No send waits any more: no outgoing server is refusing a password now.
+            if st.waiting.lines.is_empty() {
+                st.smtp_refused.clear();
+            }
+            drop(st);
             self.idle_status();
         }
     }
@@ -671,7 +695,12 @@ impl Mail {
         };
         let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<Vec<i64>>| {
             let Ok(listed) = r else { return };
-            if m.state.borrow_mut().waiting.keep_only(&listed, asked) {
+            let mut st = m.state.borrow_mut();
+            if st.waiting.keep_only(&listed, asked) {
+                if st.waiting.lines.is_empty() {
+                    st.smtp_refused.clear();
+                }
+                drop(st);
                 m.idle_status();
             }
         });
@@ -772,8 +801,10 @@ impl Mail {
                 name: s(crate::attachments::safe_name(a.filename.as_deref())),
                 size: s(a.size.map(size).unwrap_or_default()),
                 key: s(a.id.to_string()),
+                ..Default::default()
             })
             .collect();
+        let files = self.lay_files(files);
         self.window.set_reader(Reader {
             shown: true,
             subject: s(if msg.subject.is_empty() { "(no subject)" } else { &msg.subject }),
@@ -794,6 +825,86 @@ impl Mail {
         state.shown_turn += 1;
         drop(state);
         self.attach_note("", false, AttachNext::Nothing);
+    }
+
+    /// Places the attachment chips for the reader's width (they wrap; Save all after the last one).
+    fn lay_files(&self, mut files: Vec<Attachment>) -> Vec<Attachment> {
+        let width = self.state.borrow().files_width;
+        let named: Vec<(String, String)> = files.iter().map(|f| (f.name.to_string(), f.size.to_string())).collect();
+        let lay = crate::attachments::lay_chips(&named, if width > 0 { width } else { 300 });
+        for (f, (x, y, w, shown)) in files.iter_mut().zip(lay.chips) {
+            f.x = x as f32;
+            f.y = y as f32;
+            f.w = w as f32;
+            f.name = s(shown);
+        }
+        self.window.set_chip_rows(lay.rows);
+        self.window.set_save_shown(lay.save.is_some());
+        if let Some((x, y)) = lay.save {
+            self.window.set_save_x(x as f32);
+            self.window.set_save_y(y as f32);
+        }
+        files
+    }
+
+    /// The reader's width changed: the chips are placed again.
+    fn files_width(&self, width: i32) {
+        if width <= 0 || self.state.borrow().files_width == width {
+            return;
+        }
+        self.state.borrow_mut().files_width = width;
+        let mut reader = self.window.get_reader();
+        if reader.attachments.row_count() == 0 {
+            return;
+        }
+        let Some(msg) = self.state.borrow().shown.clone() else { return };
+        let files: Vec<Attachment> = msg
+            .attachments
+            .iter()
+            .filter(|a| !a.in_body)
+            .map(|a| Attachment {
+                name: s(crate::attachments::safe_name(a.filename.as_deref())),
+                size: s(a.size.map(size).unwrap_or_default()),
+                key: s(a.id.to_string()),
+                ..Default::default()
+            })
+            .collect();
+        reader.attachments = model(self.lay_files(files));
+        self.window.set_reader(reader);
+    }
+
+    /// Work under way, in the status bar until it ends.
+    fn progress(&self, text: &str) {
+        let mut st = self.state.borrow_mut();
+        st.flash_turn += 1;
+        st.status_held = true;
+        drop(st);
+        self.window.set_status_left(s(text));
+    }
+
+    /// The work in the status bar ended without a line of its own.
+    fn release_status(&self) {
+        self.state.borrow_mut().status_held = false;
+        self.idle_status();
+    }
+
+    /// A finished save, in the status bar for 5 s; then the usual line again.
+    fn flash(self: &Rc<Self>, text: &str) {
+        let turn = {
+            let mut st = self.state.borrow_mut();
+            st.flash_turn += 1;
+            st.status_held = true;
+            st.flash_turn
+        };
+        self.window.set_status_left(s(text));
+        let me = self.weak();
+        slint::Timer::single_shot(std::time::Duration::from_secs(5), move || {
+            if let Some(m) = me.upgrade() {
+                if m.state.borrow().flash_turn == turn {
+                    m.release_status();
+                }
+            }
+        });
     }
 
     /// The line above the attachments, and its button.
@@ -823,11 +934,13 @@ impl Mail {
             self.open_now(&meta, &path, true);
             return;
         }
-        self.attach_note(&format!("Getting {name}..."), false, AttachNext::Nothing);
+        self.attach_note("", false, AttachNext::Nothing);
+        self.progress(&format!("Getting {name}…"));
         let turn = self.state.borrow().shown_turn;
         let id = meta.id;
         let done = self.later(move |m: &Rc<Mail>, r: anyhow::Result<String>| {
             if m.state.borrow().shown_turn != turn {
+                m.release_status();
                 return;
             }
             match r {
@@ -836,7 +949,11 @@ impl Mail {
                     // The hand-off counts only right after a click; a slow fetch asks for a second one.
                     m.open_now(&meta, &path, false);
                 }
-                Err(e) => m.attach_note(&format!("{name} could not be fetched ({e})"), true, AttachNext::Nothing),
+                Err(e) => {
+                    eprintln!("meo-mail: attachment {name}: {e:#}");
+                    m.release_status();
+                    m.attach_note("Not fetched: the server did not send it. Click the file to try again.", true, AttachNext::Nothing);
+                }
             }
         });
         self.bridge.run(move |core| async move { Ok(core.get_attachment(id).await?) }, done);
@@ -847,23 +964,21 @@ impl Mail {
         let name = safe_name(meta.filename.as_deref());
         let head = head_of(std::path::Path::new(path));
         if is_program(&name, meta.mime_type.as_deref(), &head) {
-            self.attach_note(
-                &format!("{name} is a program or a package. Mail does not open those; you can save it to Downloads."),
-                true,
-                AttachNext::Save(vec![meta.id]),
-            );
+            self.release_status();
+            self.attach_note("Mail does not open programs.", false, AttachNext::Save(vec![meta.id]));
             return;
         }
         let mime = meta.mime_type.as_deref().map(base_type).filter(|m| plain_type(m)).unwrap_or_else(|| "application/octet-stream".into());
+        self.release_status();
         match hand_file(path, &mime) {
             Ok(()) => self.attach_note("", false, AttachNext::Nothing),
             Err(Handed::NotNow) if !clicked => self.attach_note(&format!("{name} is ready. Click it again to open it."), false, AttachNext::Nothing),
             Err(Handed::NoApp) => self.attach_note(
-                &format!("No app here opens {name}. You can save it to Downloads."),
+                "No app here opens this file.",
                 false,
                 AttachNext::Save(vec![meta.id]),
             ),
-            Err(Handed::Other(why)) => self.attach_note(&format!("{name} could not be opened: {why}"), true, AttachNext::Save(vec![meta.id])),
+            Err(Handed::Other(why)) => self.attach_note(&format!("Not opened: {why}."), true, AttachNext::Save(vec![meta.id])),
             Err(Handed::NotNow) => self.attach_note(&format!("{name} could not be opened just now. Click it again."), false, AttachNext::Nothing),
         }
     }
@@ -896,14 +1011,23 @@ impl Mail {
         if files.is_empty() {
             return;
         }
-        self.attach_note(if files.len() == 1 { "Saving..." } else { "Saving the files..." }, false, AttachNext::Nothing);
+        self.attach_note("", false, AttachNext::Nothing);
+        self.progress(if files.len() == 1 { "Saving…" } else { "Saving the files…" });
         let turn = self.state.borrow().shown_turn;
         let done = self.later(move |m: &Rc<Mail>, r: Saved| {
-            if m.state.borrow().shown_turn != turn {
-                return;
+            // The status bar is not the message's: a save of an earlier message still says it finished.
+            let (done, note) = r.say(ids);
+            if m.state.borrow().shown_turn == turn {
+                match note {
+                    Some((text, next)) => m.attach_note(&text, true, next),
+                    None => m.attach_note("", false, AttachNext::Nothing),
+                }
             }
-            let (text, warn, next) = r.say(ids);
-            m.attach_note(&text, warn, next);
+            if done.is_empty() {
+                m.release_status();
+            } else {
+                m.flash(&done);
+            }
         });
         self.bridge.run(
             move |core| async move {
@@ -1157,7 +1281,14 @@ impl Mail {
                         }
                     }
                 }
-                Ok(Opened::Draft(core.get_draft(id).await?, note))
+                match core.get_draft(id).await {
+                    Ok(draft) => Ok(Opened::Draft(draft, note)),
+                    // The send was stopped already: say so, it does not go out by itself any more.
+                    Err(e) if note.as_deref() == Some(SEND_STOPPED) => {
+                        Err(anyhow::anyhow!("{e}. Sending is stopped; open it again to send it"))
+                    }
+                    Err(e) => Err(e.into()),
+                }
             },
             done,
         );
@@ -1239,7 +1370,9 @@ impl Mail {
         let shown = accounts::ask_password(&self.bridge, account_id, move || {
             if let Some(m) = me.upgrade() {
                 m.password_asked(account_id);
+                m.state.borrow_mut().smtp_refused.remove(&account_id);
                 m.wrong_password(account_id, false);
+                m.idle_status();
                 m.window.set_status_right(s("Password saved"));
                 m.check_sends(None, None);
             }
@@ -1297,7 +1430,8 @@ impl Mail {
                 if fresh {
                     m.state.borrow_mut().password_declined.remove(&account);
                 }
-                m.wrong_password(account, true);
+                m.state.borrow_mut().smtp_refused.insert(account);
+                m.idle_status();
                 m.ask_password(account);
             }
         });
@@ -1427,37 +1561,28 @@ enum Saved {
 }
 
 impl Saved {
-    /// The note, whether it warns, and its button (Try again for what failed).
-    fn say(self, ids: Vec<i64>) -> (String, bool, AttachNext) {
+    /// What the status bar says for 5 s, and the note with its button when an answer is needed (Try again for
+    /// what failed). Design 28/12 01:19.
+    fn say(self, ids: Vec<i64>) -> (String, Option<(String, AttachNext)>) {
         match self {
-            Saved::Denied => (
-                "Mail may not use Downloads. Allow it in System Settings > Privacy, then try again.".into(),
-                true,
-                AttachNext::Retry(ids),
-            ),
+            Saved::Denied => (String::new(), Some(("Mail is not allowed to use Downloads.".into(), AttachNext::Retry(ids)))),
             Saved::Done { saved, failed } => {
-                let told = |(name, as_name): &(String, String)| {
-                    if name == as_name { as_name.clone() } else { format!("{name} as {as_name}") }
+                let ok = match saved.as_slice() {
+                    [] => String::new(),
+                    [(name, as_name)] if name != as_name => format!("Saved as {as_name}"),
+                    [_] => "Saved in Downloads".into(),
+                    many => format!("Saved {} files in Downloads", many.len()),
                 };
-                let ok = match saved.len() {
-                    0 => String::new(),
-                    1 => format!("Saved {} in Downloads.", told(&saved[0])),
-                    n if saved.iter().all(|(a, b)| a == b) => format!("Saved {n} files in Downloads."),
-                    n => format!("Saved {n} files in Downloads ({}).", saved.iter().filter(|(a, b)| a != b).map(told).collect::<Vec<_>>().join(", ")),
-                };
-                match failed.first() {
-                    None => (ok, false, AttachNext::Nothing),
-                    Some((_, name, why)) => {
-                        let bad = if failed.len() == 1 {
-                            format!("{name} was not saved: {why}.")
-                        } else {
-                            format!("{} files were not saved ({name}: {why}).", failed.len())
-                        };
-                        // Only what failed is tried again; the others are not saved twice.
-                        let again = failed.iter().map(|(id, _, _)| *id).collect();
-                        (format!("{ok} {bad}").trim().to_string(), true, AttachNext::Retry(again))
-                    }
-                }
+                let note = failed.first().map(|(_, name, why)| {
+                    let bad = if failed.len() == 1 {
+                        format!("Not saved: {why}.")
+                    } else {
+                        format!("{} files not saved ({name}: {why}).", failed.len())
+                    };
+                    // Only what failed is tried again; the others are not saved twice.
+                    (bad, AttachNext::Retry(failed.iter().map(|(id, _, _)| *id).collect()))
+                });
+                (ok, note)
             }
         }
     }

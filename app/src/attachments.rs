@@ -168,6 +168,70 @@ fn rename_noreplace(from: &Path, to: &Path) -> io::Result<()> {
     std::fs::rename(from, to)
 }
 
+/// Where the attachment chips go in the reader (design 28/12 01:19): they start at the first file and wrap, rows
+/// 4 px apart; a chip is at most the pane's width, a long name is cut in the middle keeping its ending; "Save all"
+/// sits at the right edge of the last row, only with two files or more. Small type, counted 8 px a character.
+pub struct ChipLayout {
+    /// For each file: x, y, width and the name as shown.
+    pub chips: Vec<(i32, i32, i32, String)>,
+    /// Where "Save all" goes (x, y), if shown.
+    pub save: Option<(i32, i32)>,
+    pub rows: i32,
+}
+
+pub const CHIP_H: i32 = 26;
+pub const ROW_GAP: i32 = 4;
+const GAP: i32 = 6;
+// 12 px JetBrains Mono is a little over 7 px a character: counted as 8 so no name is cut by the text itself.
+const CELL: i32 = 8;
+/// Padding, the clip icon and the gaps of a chip around its name and size.
+const CHIP_FRAME: i32 = 8 + 10 + 8 + 8 + 8;
+/// "Save all": 8 characters of body type (8 px) and its padding.
+pub const SAVE_W: i32 = 8 * 8 + 2 * 11;
+
+pub fn lay_chips(files: &[(String, String)], width: i32) -> ChipLayout {
+    let width = width.max(80);
+    let (mut x, mut y, mut rows) = (0, 0, 0);
+    let mut chips = Vec::new();
+    for (name, size) in files {
+        let fixed = CHIP_FRAME + CELL * size.chars().count() as i32;
+        let room = ((width - fixed) / CELL).max(4) as usize;
+        let shown = cut_middle(name, room);
+        let w = (fixed + CELL * shown.chars().count() as i32).min(width);
+        if rows == 0 {
+            rows = 1;
+        } else if x + GAP + w > width {
+            (x, y, rows) = (0, y + CHIP_H + ROW_GAP, rows + 1);
+        } else {
+            x += GAP;
+        }
+        chips.push((x, y, w, shown));
+        x += w;
+    }
+    let save = (files.len() > 1).then(|| {
+        if x + GAP + SAVE_W > width {
+            rows += 1;
+            y += CHIP_H + ROW_GAP;
+        }
+        (width - SAVE_W, y + (CHIP_H - 20) / 2)
+    });
+    ChipLayout { chips, save, rows }
+}
+
+/// `name` in at most `room` characters: the start, "…" and the ending (the extension stays readable).
+pub fn cut_middle(name: &str, room: usize) -> String {
+    let chars: Vec<char> = name.chars().collect();
+    if chars.len() <= room {
+        return name.to_string();
+    }
+    let tail = (room - 1) / 2;
+    let head = room - 1 - tail;
+    let mut out: String = chars[..head].iter().collect();
+    out.push('…');
+    out.extend(&chars[chars.len() - tail..]);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -227,5 +291,24 @@ mod tests {
         assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 3);
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_file(&src);
+    }
+
+    #[test]
+    fn chips_wrap_and_names_are_cut_in_the_middle() {
+        assert_eq!(cut_middle("A very long name for the plan.pdf", 13), "A very…an.pdf");
+        assert_eq!(cut_middle("notes.txt", 20), "notes.txt");
+        let f = |n: &str| (n.to_string(), "16B".to_string());
+        // notes.txt 16B: 42 + 72 + 24 = 138 px.
+        let l = lay_chips(&[f("notes.txt"), f("notes.txt"), f("A very long name for the travel plan of the whole team.pdf")], 300);
+        assert_eq!(l.chips[0], (0, 0, 138, "notes.txt".into()));
+        assert_eq!(l.chips[1].0, 144);
+        assert_eq!((l.chips[2].0, l.chips[2].1, l.chips[2].2), (0, 30, 298));
+        assert!(l.chips[2].3.ends_with(".pdf") && l.chips[2].3.contains('…'));
+        // The last row is full: Save all goes on a row of its own, at the right.
+        assert_eq!(l.save, Some((300 - SAVE_W, 60 + 3)));
+        assert_eq!(l.rows, 3);
+        // One file: no Save all.
+        let one = lay_chips(&[f("a.txt")], 300);
+        assert_eq!((one.save, one.rows), (None, 1));
     }
 }

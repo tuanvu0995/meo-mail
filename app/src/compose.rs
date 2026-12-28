@@ -295,6 +295,7 @@ fn show_files(d: &Draft) {
             name: s(&f.filename),
             size: s(std::fs::metadata(&f.file_path).map(|m| crate::mail::size(m.len() as i64)).unwrap_or_default()),
             key: s(i.to_string()),
+            ..Default::default()
         })
         .collect();
     d.win.set_attachments(ModelRc::new(VecModel::from(rows)));

@@ -46,7 +46,7 @@ fn shot(board: &str, look: &str, out: PathBuf) -> anyhow::Result<()> {
     let look = theme::Look { dark: look == "dark", ..Default::default() };
     shot::window();
     let (rgba, w, h) = match board {
-        "inbox" | "invite" | "long" | "inactive" | "narrow" | "wide" | "scroll" => {
+        "inbox" | "invite" | "long" | "inactive" | "narrow" | "wide" | "scroll" | "files" | "files-fail" => {
             let look = theme::Look { active: board != "inactive", ..look };
             let win = ui::MailWindow::new()?;
             theme::apply(&win, look);
@@ -57,6 +57,7 @@ fn shot(board: &str, look: &str, out: PathBuf) -> anyhow::Result<()> {
                 "narrow" => (800, 560),
                 "wide" => (1152, 664),
                 "scroll" => (1150, 440),
+                "files" | "files-fail" => (800, 560),
                 _ => (1150, 638),
             };
             (shot::render(&win, w, h), w, h)
