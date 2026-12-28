@@ -20,8 +20,11 @@ docker run -d --name meo-mail-build --cpus=4 -e CARGO_BUILD_JOBS=4 \
 
 ## For MeoOS
 
-MeoOS runs Mail as a static musl Linux program at a fixed address (ET_EXEC), as it runs Lara:
-`scripts/build-meoos.sh <output dir> [x86_64|aarch64]` (needs rustup's `<arch>-unknown-linux-musl` target).
+MeoOS runs Mail as a static musl Linux program at a fixed address (ET_EXEC):
+`scripts/build-meoos.sh [x86_64|aarch64]` builds `target/<arch>-unknown-linux-musl/release/meo-mail`. It needs
+rustup's `<arch>-unknown-linux-musl` target and a C compiler for it (`musl-gcc` from `musl-tools` for x86_64; set
+`CC` and `AR` for aarch64). `scripts/package-meoos.sh` puts the program, its icon and `NOTICES` into the inputs of
+a MeoOS package; signing the package is MeoOS's step.
 
 ## On macOS
 

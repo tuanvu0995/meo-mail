@@ -14,8 +14,26 @@ by Flectar. The user interface, the MeoOS platform layer and the links to other 
 
 More: the Accounts window ([light](docs/screenshots/light-accounts.png), [dark](docs/screenshots/dark-accounts.png)) and
 adding an account ([light](docs/screenshots/light-first-start.png), [dark](docs/screenshots/dark-first-start.png)).
-The pictures show the app in MeoOS under QEMU, with test accounts on a local server. They come from a slightly newer
-build than the code here: its attachment area looks different.
+The pictures show the app in MeoOS under QEMU, with test accounts on a local server.
+
+Mail is new software. Use it at your own risk, and keep another copy of mail that matters: it comes with no
+warranty (see sections 15 and 16 of the [licence](LICENSE)).
+
+## What works
+
+- Accounts over IMAP, POP3 and JMAP with a password, sending over SMTP; the server settings are found from the
+  address where the provider publishes them. Accounts window: name, signature, how often to check, a new password,
+  Remove account.
+- Inbox, folders, reading (an HTML letter is shown as its plain text for now), search, marking, archiving, junk
+  and trash.
+- Compose, reply, reply all and forward, with Cc, Bcc, attachments and drafts; a letter that cannot be sent yet
+  stays queued and is sent when the server answers again.
+- Opening attachments with the app MeoOS has for them, and saving them to Downloads.
+- Invitations handed to Calendar on MeoOS.
+
+Not yet: sign-in with a provider's web login (OAuth), notifications, "Add sender to Contacts" (waits for the
+MeoOS contacts hand-off), and other languages than English. Mail runs on Linux as a desktop program for
+development; MeoOS is where it is used.
 
 - How Mail is put together: [docs/architecture.md](docs/architecture.md)
 - Building, testing and updating the upstream core: [docs/building.md](docs/building.md)
