@@ -1,7 +1,7 @@
 # Mail
 
-Mail (app id `meo-mail`) is the email app of MeoOS. It reads and sends mail over IMAP, POP3, SMTP and JMAP, and
-hands invitations and people to the Calendar and Contacts apps of MeoOS.
+Mail (app id `meo-mail`) is the email app of MeoOS. It reads mail over IMAP and sends it over SMTP, and hands
+invitations to the Calendar app of MeoOS.
 
 Mail is built on the mail core of [Flectar Mail](https://github.com/flectar/mail) (`upstream/`, changed only by the
 patches in `patches/`, which `patches/README.md` describes). It is not Flectar Mail, and it is not made or supported
@@ -21,7 +21,7 @@ warranty (see sections 15 and 16 of the [licence](LICENSE)).
 
 ## What works
 
-- Accounts over IMAP, POP3 and JMAP with a password, sending over SMTP; the server settings are found from the
+- Accounts over IMAP with a password, sending over SMTP; the server settings are found from the
   address where the provider publishes them. Accounts window: name, signature, how often to check, a new password,
   Remove account.
 - Inbox, folders, reading (an HTML letter is shown as its plain text for now), search, marking, archiving, junk
